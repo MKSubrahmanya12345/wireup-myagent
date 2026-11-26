@@ -86,7 +86,7 @@ import { useSimulatorStore, registerSdImageReader } from '../../store/useSimulat
  * not the sketch's, so it lives as long as the part on the canvas does (see
  * coreFor below).
  */
-class SSD1306Core {
+export class SSD1306Core {
   /**
    * 1024-byte GDDRAM: 8 pages × 128 columns. Each byte = 8 vertical pixels.
    *
@@ -161,6 +161,34 @@ class SSD1306Core {
       this.buffer[this.page * 128 + x] = value;
     }
     this.advanceCursor();
+  }
+
+  /**
+   * Load a complete 128x64 GDDRAM image produced by a guest framebuffer and
+   * select the panel state that Adafruit_SSD1306's init writes. This lets a
+   * non-I2C transport (WireUp's ESP virtual display channel) drive the exact
+   * same rendering path as the command/data decoder, without pretending the
+   * guest sent bus transactions.
+   */
+  loadFramebuffer(bytes: Uint8Array): void {
+    if (bytes.length !== this.buffer.length) return;
+    this.buffer.set(bytes);
+    this.memMode = 0;
+    this.colStart = 0;
+    this.colEnd = 127;
+    this.pageStart = 0;
+    this.pageEnd = 7;
+    this.col = 0;
+    this.page = 0;
+    this.displayOn = true;
+    this.contrast = 0xff;
+    this.inverse = false;
+    this.entireOn = false;
+    this.segRemap = true;
+    this.comRemap = true;
+    this.displayOffset = 0;
+    this.startLine = 0;
+    this.resetCommand();
   }
 
   /**

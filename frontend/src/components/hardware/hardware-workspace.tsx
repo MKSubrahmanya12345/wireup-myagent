@@ -4,11 +4,12 @@ import { Link, useParams } from 'react-router-dom'
 import { Box, Activity, Grid3x3, Hand, Wifi, Copy, RotateCw, Cable, ArrowLeft, Check, ChevronDown, ChevronRight, CircuitBoard, Code2, Cpu, FolderOpen, Globe, LoaderCircle, Maximize, Minus, Play, Plus, RefreshCw, Save, Search, Sliders, Square, Terminal, Trash2, Undo2, Waves, Wrench, X, Zap } from 'lucide-react'
 import { ComponentRegistry } from '../../../../vendor/velxio/frontend/src/services/ComponentRegistry'
 import { artifactIsCurrent, catalogPins, catalogType, hardwareApi, HardwareApiError, isHardwareProject } from '../../lib/hardware'
-import type { CatalogComponent, CompilerResult, Firmware, HardwareCommand, HardwareComponent, HardwarePin, HardwareProject, WireEndpoint } from '../../lib/hardware'
+import type { CatalogComponent, CompilerResult, Firmware, FirmwareConfigField, HardwareCommand, HardwareComponent, HardwarePin, HardwareProject, WireEndpoint } from '../../lib/hardware'
 import { connectedEndpoints, HardwareRuntime } from '../../hardware/runtime'
 import type { RuntimeResults } from '../../hardware/runtime'
 import { ESP_BOARDS } from '../../hardware/espEmulator'
 import { getEspNetwork, setEspNetwork } from '../../hardware/espNetwork'
+import type { EspWifiAuth } from '../../hardware/espNetwork'
 import { ensureEspBridgeRelay } from '../../hardware/espNetworkBridge'
 import { readEspFirmwareWifi } from '../../hardware/espFirmwareWifi'
 import { HardwarePart } from '../../hardware/part'
@@ -18,6 +19,7 @@ import { WorkspaceLoading } from '../ui/workspace-loading'
 import { BoardFlashDialog } from '../ui/board-flash-dialog'
 import { visibleForBuilding } from '../../lib/simulation-catalog'
 import { EspNetworkDialog } from '../ui/esp-network-dialog'
+import { FirmwareConfigDialog } from '../ui/firmware-config-dialog'
 import { SensorControlPanel } from './sensor-control-panel'
 import { SerialPlotter } from './serial-plotter'
 import { formatBoundKeyLabel, getComponentInputDef, hasComponentInputs, normalizeBoundKey } from '../../lib/component-inputs'
@@ -197,6 +199,10 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
   const [dismissedGap, setDismissedGap] = useState(0)
   const [flashOpen, setFlashOpen] = useState(false)
   const [networkOpen, setNetworkOpen] = useState(false)
+  const [configOpen, setConfigOpen] = useState(false)
+  const [configMode, setConfigMode] = useState<'compile' | 'run'>('compile')
+  const [configFields, setConfigFields] = useState<FirmwareConfigField[]>([])
+  const configFieldsRef = useRef<FirmwareConfigField[]>([])
   const [wireDetails, setWireDetails] = useState<{ id: string; x: number; y: number } | null>(null)
   const [simMode, setSimMode] = useState(false)
   const [activeInputPartId, setActiveInputPartId] = useState<string | null>(null)
@@ -507,30 +513,83 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
     })
     acceptProject(next, true)
   }
-  /** Apply the sketch's own WiFi credentials to the simulated AP before boot. */
-  const applyFirmwareWifiToSimulator = (sourceText: string) => {
+  /** Apply sketch WiFi credentials, including any values just submitted in the config prompt. */
+  const applyFirmwareWifiToSimulator = (
+    sourceText: string,
+    configValues?: Record<string, string>,
+    fields: FirmwareConfigField[] = configFieldsRef.current,
+  ) => {
     if (!projectRef.current || !ESP_BOARDS.has(projectRef.current.board)) return
     const credentials = readEspFirmwareWifi(sourceText)
-    if (!credentials) return
+    let ssid = credentials?.ssid ?? ''
+    let password = credentials?.password ?? ''
+    let auth: EspWifiAuth = credentials?.auth ?? 'wpa2-psk'
+    for (const field of fields) {
+      const value = configValues?.[field.id]
+      if (typeof value !== 'string') continue
+      const name = field.name.toLowerCase()
+      if (field.kind === 'wifi-ssid' || (name.includes('wifi') && name.includes('ssid'))) ssid = value
+      if (field.kind === 'wifi-password' || (field.sensitive && name.includes('wifi'))) password = value
+    }
+    if (!ssid && !password) return
     try {
       const current = getEspNetwork(projectRef.current.id)
-      setEspNetwork(projectRef.current.id, {
-        ...current,
-        ssid: credentials.ssid,
-        password: credentials.password,
-        auth: credentials.auth,
-      })
+      setEspNetwork(projectRef.current.id, { ...current, ssid, password, auth })
     } catch (error) {
       setNotice(`Skipped invalid sketch WiFi settings: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
+  /** Compile with transient config values; nothing here writes them to the project. */
+  const compileFirmware = async (configValues: Record<string, string> = {}) => {
+    if (compileSource?.source) await onPersistCompileSource?.(compileSource.source)
+    await saveViewerSourceForCompile()
+    await saveSource()
+    const value = await command('compile_firmware', Object.keys(configValues).length ? { config_values: configValues } : {}, true) as CompilerResult
+    setCompiler(value)
+    setDock('compiler')
+    setConsoleOpen(true)
+    setSketchOpen(false)
+    setTab('circuit')
+    if (projectRef.current) {
+      const refreshed = await hardwareApi.getProject(projectRef.current.id)
+      acceptProject(refreshed)
+      // A compile that the server will not serve back leaves Run disabled forever.
+      if (value.status === 'simulation_ready' && !artifactIsCurrent(refreshed)) {
+        setError(`The compile succeeded but the project still reads as stale (artifact r${refreshed.compiler?.artifact?.source_revision ?? 'none'} vs firmware r${refreshed.firmware.revision}), so Run stays disabled. Reload the project and compile again.`)
+      }
+    }
+    setNotice(value.status === 'simulation_ready' ? 'Firmware compiled. Ready for browser simulation.' : 'Firmware compiled, but this board needs a native runtime to simulate. Review diagnostics below.')
+  }
+
+  const scanConfigFields = async () => {
+    const current = projectRef.current
+    if (!current) throw new Error('Open a project first.')
+    const scan = await hardwareApi.scanFirmwareConfig(current.id)
+    configFieldsRef.current = scan.fields
+    setConfigFields(scan.fields)
+    return scan.fields
+  }
+
+  const requestConfiguredCompile = async () => {
+    if (compileSource?.source) await onPersistCompileSource?.(compileSource.source)
+    await saveViewerSourceForCompile()
+    await saveSource()
+    const fields = await scanConfigFields()
+    if (!fields.length) {
+      await compileFirmware({})
+      return
+    }
+    setConfigMode('compile')
+    setConfigOpen(true)
+  }
+
   /** Save edits, auto-start the host bridge, and compile stale firmware for Run. */
-  const prepareSimulation = async () => {
+  const prepareSimulation = async (configValues?: Record<string, string>): Promise<boolean> => {
     const current = projectRef.current
     if (!current) throw new Error('Open a project first.')
     const sourceText = compileSource?.source || current.firmware.source
-    applyFirmwareWifiToSimulator(sourceText)
+    applyFirmwareWifiToSimulator(sourceText, configValues)
     if (ESP_BOARDS.has(current.board)) {
       const bridge = await ensureEspBridgeRelay(current.id)
       if (bridge.relay !== 'online') {
@@ -542,9 +601,33 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
     await saveSource()
     const latest = projectRef.current
     if (!latest || !artifactIsCurrent(latest)) {
-      await command('compile_firmware', {}, true)
+      if (!configValues) {
+        const fields = await scanConfigFields()
+        if (fields.length) {
+          setConfigMode('run')
+          setConfigOpen(true)
+          return false
+        }
+      }
+      await compileFirmware(configValues ?? {})
       if (projectRef.current) acceptProject(await hardwareApi.getProject(projectRef.current.id), true)
     }
+    return true
+  }
+
+  const startSimulation = async (configValues?: Record<string, string>) => {
+    if (!await prepareSimulation(configValues)) return
+    const value = await command('run_simulation')
+    if (remoteSimulation && projectRef.current) setResults(remoteRuntimeResults(value, projectRef.current.board))
+    setDock('results')
+    setConsoleOpen(true)
+  }
+
+  const submitConfiguredCompile = async (values: Record<string, string>) => {
+    const mode = configMode
+    setConfigOpen(false)
+    if (mode === 'run') await perform('Starting simulation', () => startSimulation(values))
+    else await perform('Compiling firmware', () => compileFirmware(values))
   }
 
   const dirty = !!project && source !== project.firmware.source
@@ -852,7 +935,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
       if (!(target instanceof HTMLElement)) return false
       return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable
     }
-    const modalOpen = sketchOpen || scopeOpen || flashOpen || networkOpen
+    const modalOpen = sketchOpen || scopeOpen || flashOpen || networkOpen || configOpen
     const onKeyDown = (event: KeyboardEvent) => {
       if (modalOpen || isEditable(event.target)) return
       if (event.code === 'Space' && !canvasLocked && activeView === 'circuit') {
@@ -956,6 +1039,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
     activeView,
     canvasLocked,
     fitCanvas,
+    configOpen,
     flashOpen,
     mutationDisabled,
     networkOpen,
@@ -1092,7 +1176,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
           <div className="hw-left-top">
           <div className="hw-panel-heading"><Cpu size={15} /> Components <span>{project.components.length}</span><button type="button" aria-label="Close catalog and files" title="Close catalog and files" onClick={() => setLayout(previous => ({ ...previous, sidebarOpen: false }))}><X size={12} /></button></div>
           <label className="hw-search"><Search size={14} /><input aria-label="Search components" placeholder="Search catalog…" value={query} onChange={event => setQuery(event.target.value)} /></label>
-          <div className="hw-catalog">{categories.map(category => <details className="hw-category" key={category} open><summary>{categoryNames[category] ?? category}<span>{visibleCatalog.filter(item => (item.category ?? 'other') === category).length}</span><ChevronDown size={12} /></summary><div className="hw-category-grid">{visibleCatalog.filter(item => (item.category ?? 'other') === category).map(item => <button key={catalogType(item)} className="hw-catalog-card" aria-label={`Add ${item.name} ${item.category ?? 'component'}`} title={item.description ?? item.name} disabled={mutationDisabled || (item.category === 'boards' && item.supported_board === false) || catalogType(item) === project.board} onClick={() => void perform('Adding component', async () => { const count = projectRef.current?.components.length ?? 0; await command('add_component', { type: catalogType(item), x: 380 + count % 3 * 110, y: 100 + Math.floor(count / 3) * 110 }, true) })}><CatalogThumbnail type={catalogType(item)} name={item.name} thumbnail={item.thumbnail} /><strong>{item.name}</strong><small>{item.category === 'boards' ? item.simulation === 'browser' ? 'Browser simulation' : item.compile ? 'Compile · emulator setup needed' : 'Placement · native runtime needed' : item.simulation_boards?.includes(project.board) ? 'Peripheral simulation' : item.spice_model ? 'Electrical model · DC / transient' : !catalogPins(item).length ? 'Placement only' : `${catalogPins(item).length} verified pins · simulation not integrated`}</small><Plus className="hw-card-add" size={12} /></button>)}</div></details>)}{!visibleCatalog.length && <p className="hw-catalog-empty">No components match this search.</p>}</div>
+          <div className="hw-catalog">{categories.map(category => <details className="hw-category" key={category} open><summary>{categoryNames[category] ?? category}<span>{visibleCatalog.filter(item => (item.category ?? 'other') === category).length}</span><ChevronDown size={12} /></summary><div className="hw-category-grid">{visibleCatalog.filter(item => (item.category ?? 'other') === category).map(item => <button key={catalogType(item)} className="hw-catalog-card" aria-label={`Add ${item.name} ${item.category ?? 'component'}`} title={item.description ?? item.name} disabled={mutationDisabled || (item.category === 'boards' && item.supported_board === false) || catalogType(item) === project.board} onClick={() => void perform('Adding component', async () => { const count = projectRef.current?.components.length ?? 0; await command('add_component', { type: catalogType(item), x: 380 + count % 3 * 110, y: 100 + Math.floor(count / 3) * 110 }, true) })}><CatalogThumbnail type={catalogType(item)} name={item.name} thumbnail={item.thumbnail} /><strong>{item.name}</strong><small>{item.category === 'boards' ? item.simulation === 'browser' ? 'Browser simulation' : item.compile ? 'Compile · emulator setup needed' : 'Placement · native runtime needed' : item.simulation_boards?.includes(project.board) ? 'Peripheral simulation' : project.board.startsWith('esp32-') && ['ssd1306', 'ssd1306-i2c-4pin'].includes(catalogType(item)) ? 'Guest framebuffer simulation' : item.spice_model ? 'Electrical model · DC / transient' : !catalogPins(item).length ? 'Placement only' : `${catalogPins(item).length} verified pins · simulation not integrated`}</small><Plus className="hw-card-add" size={12} /></button>)}</div></details>)}{!visibleCatalog.length && <p className="hw-catalog-empty">No components match this search.</p>}</div>
           <div className="hw-panel-heading">In this circuit</div>
           <div className="hw-component-list">{project.components.map(part => <button key={part.id} className={selected === part.id ? 'active' : ''} onClick={() => setSelected(part.id)}><Cpu size={14} /><span>{part.id}<small>{part.type}</small></span></button>)}</div>
           {!simMode && selectedPart && <section className="hw-inspector"><div className="hw-panel-heading">Properties <button aria-label={`Remove ${selectedPart.id}`} disabled={mutationDisabled || selectedPart.id === 'board'} onClick={() => void perform('Removing component', async () => { await command('remove_component', { id: selectedPart.id }, true); setSelected('') })}><Trash2 size={13} /></button></div>
@@ -1120,9 +1204,8 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
           {activeView === 'circuit' && <button className="hw-scope-button" aria-haspopup="dialog" onClick={() => { setTab('circuit'); setScopeOpen(true) }}><Waves size={15} /><span>Oscilloscope</span></button>}
           <button aria-label="Save" disabled={!!busy || !!results?.running} onClick={() => void perform('Saving firmware', async () => { await saveSource(); setNotice('Firmware saved to the canonical project.') })}><Save size={15} /><span>Save</span>{dirty && <i className="hw-unsaved" />}</button>
           <button aria-label="Undo last change" disabled={mutationDisabled || !project.history.length} onClick={() => void perform('Undoing', async () => { await command('undo', {}, true) })}><Undo2 size={15} /></button>
-          <button disabled={!!busy || !!results?.running || project.board === 'unselected' || knownCatalog.find(item => catalogType(item) === project.board)?.compile === false} onClick={() => void perform('Compiling firmware', async () => { if (compileSource?.source) await onPersistCompileSource?.(compileSource.source); await saveViewerSourceForCompile(); await saveSource(); const value = await command('compile_firmware', {}, true) as CompilerResult; setCompiler(value); setDock('compiler'); setConsoleOpen(true); setSketchOpen(false); setTab('circuit'); if (projectRef.current) { const refreshed = await hardwareApi.getProject(projectRef.current.id); acceptProject(refreshed); // A compile that the server will not serve back leaves Run disabled forever, which is indistinguishable from a broken emulator. Say so instead.
-            if (value.status === 'simulation_ready' && !artifactIsCurrent(refreshed)) setError(`The compile succeeded but the project still reads as stale (artifact r${refreshed.compiler?.artifact?.source_revision ?? 'none'} vs firmware r${refreshed.firmware.revision}), so Run stays disabled. Reload the project and compile again.`) } setNotice(value.status === 'simulation_ready' ? 'Firmware compiled. Ready for browser simulation.' : 'Firmware compiled, but this board needs a native runtime to simulate. Review diagnostics below.') })}><Wrench size={15} /><span>{busy === 'Compiling firmware' ? 'Compiling…' : 'Compile'}</span></button>
-          {results?.running ? <button className="hw-stop" disabled={!!busy || (!remoteSimulation && connection !== 'Connected')} onClick={() => void perform('Stopping simulation', async () => { const value = await command('stop_simulation'); if (remoteSimulation && projectRef.current) setResults(remoteRuntimeResults(value, projectRef.current.board)) })}><Square size={14} fill="currentColor" /> Stop</button> : <button className="hw-primary" title={runBlocker || (remoteSimulation ? 'Run compiled firmware in remote QEMU' : 'Run compiled firmware in the browser emulator')} disabled={!!runBlocker} onClick={() => void perform('Starting simulation', async () => { await prepareSimulation(); const value = await command('run_simulation'); if (remoteSimulation && projectRef.current) setResults(remoteRuntimeResults(value, projectRef.current.board)); setDock('results'); setConsoleOpen(true) })}><Play size={14} fill="currentColor" /> Run</button>}
+          <button disabled={!!busy || !!results?.running || project.board === 'unselected' || knownCatalog.find(item => catalogType(item) === project.board)?.compile === false} onClick={() => void perform('Checking firmware settings', requestConfiguredCompile)}><Wrench size={15} /><span>{busy === 'Compiling firmware' ? 'Compiling…' : 'Compile'}</span></button>
+          {results?.running ? <button className="hw-stop" disabled={!!busy || (!remoteSimulation && connection !== 'Connected')} onClick={() => void perform('Stopping simulation', async () => { const value = await command('stop_simulation'); if (remoteSimulation && projectRef.current) setResults(remoteRuntimeResults(value, projectRef.current.board)) })}><Square size={14} fill="currentColor" /> Stop</button> : <button className="hw-primary" title={runBlocker || (remoteSimulation ? 'Run compiled firmware in remote QEMU' : 'Run compiled firmware in the browser emulator')} disabled={!!runBlocker} onClick={() => void perform('Starting simulation', () => startSimulation())}><Play size={14} fill="currentColor" /> Run</button>}
         </div>
       </nav>
       {!results?.running && results?.stop_reason && <div role="alert" className="hw-notice">{results.stop_reason}</div>}
@@ -1452,6 +1535,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
           <div className="hw-file-panel-body">{fileViewerSlot}</div>
         </aside>
       </div>
+      {configOpen && <FirmwareConfigDialog projectId={project.id} fields={configFields} onClose={() => setConfigOpen(false)} onSubmit={submitConfiguredCompile} />}
       {networkOpen && <EspNetworkDialog projectId={project.id} board={project.board} running={!!results?.running} onClose={() => setNetworkOpen(false)}/>}
       {flashOpen && <BoardFlashDialog project={project} dirty={dirty} running={!!results?.running} onClose={() => setFlashOpen(false)}/>}
       <footer className="hw-statusbar"><span className={connection === 'Connected' || remoteSimulation ? 'hw-connected' : ''}><i />Runtime: {remoteSimulation ? 'Remote QEMU' : connection}</span>{!remoteSimulation && connection !== 'Connected' && <button onClick={reconnectRuntime} disabled={!!busy}>Reconnect</button>}<span>Project r{project.revision}</span><span>{dirty ? 'Editor has unsaved changes' : 'Server saved'}</span><button className="hw-connect-board" disabled={!!busy || project.board === 'unselected' || project.board.startsWith('raspberry-pi-') || project.board === 'pi-pico' || project.board === 'pi-pico-w'} onClick={() => setFlashOpen(true)}><Cable size={13}/>Connect board &amp; flash</button><span className="hw-status-engine">Velxio · AVR8 · Open source</span></footer>

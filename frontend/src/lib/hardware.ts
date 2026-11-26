@@ -15,6 +15,21 @@ export type CompilerResult = {
   errors?: unknown[]; artifact?: HardwareArtifact | null; source?: string; auto_installed_libraries?: string[]
   libraries?: string[]
 }
+export type FirmwareConfigField = {
+  id: string
+  name: string
+  label: string
+  kind: 'wifi-ssid' | 'wifi-password' | 'secret' | 'url' | 'identity' | 'location' | 'text'
+  sensitive: boolean
+  current_value: string
+  line: number
+  declaration: string
+  hint: string
+}
+
+export type FirmwareConfigScan = { fields: FirmwareConfigField[]; count: number }
+export type FirmwareConfigInstructions = { field_id: string; instructions: string; source: 'opencode' | 'fallback' }
+
 export type HardwareProject = {
   id: string; schema_version: number; revision: number; name: string; board: string
   components: HardwareComponent[]; wires: HardwareWire[]; firmware: Firmware; libraries?: string[]
@@ -176,6 +191,14 @@ export const hardwareApi = {
     request<T>(`/project/${encodeURIComponent(project.id)}/command`, {
       method: 'POST', body: JSON.stringify({ name, args, runtime_token: project.runtime_token }), signal: options.signal,
     }, hardwareCommandTimeoutMs(project.board, name, options.compileTimeoutSeconds), `Hardware ${name.replaceAll('_', ' ')}`),
+  scanFirmwareConfig: (projectId: string, options: HardwareRequestOptions = {}) =>
+    request<FirmwareConfigScan>(`/project/${encodeURIComponent(projectId)}/firmware-config/scan`, {
+      method: 'POST', body: '{}', signal: options.signal,
+    }, 15_000, 'Firmware config scan'),
+  firmwareConfigInstructions: (projectId: string, fieldId: string, options: HardwareRequestOptions = {}) =>
+    request<FirmwareConfigInstructions>(`/project/${encodeURIComponent(projectId)}/firmware-config/instructions`, {
+      method: 'POST', body: JSON.stringify({ field_id: fieldId }), signal: options.signal,
+    }, 150_000, 'AI instructions'),
 }
 
 export type BrowserDiagnosticsReport = {

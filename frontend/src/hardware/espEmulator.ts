@@ -283,6 +283,18 @@ export class EspEmulator {
       this.worker!.postMessage({ type: 'uart_input', data: [byte & 0xff] })
     } }] }
   }
+
+  /**
+   * Queue one UART byte before the guest reaches setup(). Used by the virtual
+   * display handshake: the byte is already waiting when the sketch reads it,
+   * and a second byte sent after the serial marker is harmless.
+   */
+  injectByte(byte: number): void {
+    if (!this.worker || (this.state !== 'ready' && this.state !== 'running')) throw new Error('ESP firmware is not loaded.')
+    if (!Number.isInteger(byte) || byte < 0 || byte > 255) throw new Error('UART byte must be an integer from 0 to 255.')
+    this.worker.postMessage({ type: 'uart_input', data: [byte] })
+  }
+
   setPinState(pin: number, high: boolean) {
     if (!espPinExists(this.chip, pin)) throw new Error(`Invalid ${this.chip} GPIO ${pin}.`)
     if (!this.worker) return

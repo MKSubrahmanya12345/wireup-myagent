@@ -4,6 +4,7 @@ import { verifyHexChecksum } from '../../../vendor/velxio/frontend/src/utils/hex
 import { reportBrowserDiagnostics, runtimeUrl } from '../lib/hardware'
 import { connectionStatusForClose, heartbeatAction, progressVerdict } from './runtimePolicy'
 import { ESP_BOARDS, EspEmulator, espChip, espPinExists, validateEspArtifact } from './espEmulator'
+import { EspFrameParser, EspVirtualDisplay, firmwareUsesEspVirtualDisplay, hasEspVirtualDisplayOled, isEspVirtualDisplayType } from './espVirtualDisplay'
 import { RuntimeDiagnostics, installDiagnosticsHook } from './diagnostics'
 import { VelxioParts } from './velxioParts'
 import type { PeripheralState, PicoPeripheralSimulator } from './velxioParts'
@@ -30,12 +31,13 @@ export type RuntimeResults = {
 }
 export type RuntimeArtifact = Omit<HardwareArtifact, 'hex'> & {
   hex?: string; program?: string; bin?: string; encoding?: string; load_address?: number; size_bytes?: number
-  chip?: string; image_kind?: string; flash_size_bytes?: number
+  chip?: string; image_kind?: string; flash_size_bytes?: number; source?: string
 }
 type Simulator = Pick<AVRSimulator, 'pinManager' | 'onBaudRateChange' | 'onPinChangeWithTime' | 'stop' | 'isRunning' | 'getClockHz' | 'getCurrentCycles' | 'setPinState'> & {
   start(): void | Promise<void>
   onSerialData: ((char: string, uart?: number) => void) | null
   getBusBinding(): { uart?: { receive(byte: number): void }[] }
+  injectByte?(byte: number): void
 }
 type PicoSimulator = Simulator & PicoPeripheralSimulator & { loadBinary(base64: string): void }
 // Bundle the upstream module without imposing its older rp2040js declarations on the application.
@@ -177,6 +179,8 @@ export class HardwareRuntime {
   private elements = new Map<string, HTMLElement>()
   private cleanups: (() => void)[] = []
   private peripheralParts: VelxioParts | null = null
+  private virtualDisplay: EspVirtualDisplay | null = null
+  private virtualDisplayEnabled = false
   private inputCleanups = new Map<string, () => void>()
   private liveComponentValues = new Map<string, Record<string, unknown>>()
   private samples: (DigitalSample | undefined)[] = new Array(SAMPLE_CAPACITY)
@@ -535,6 +539,7 @@ export class HardwareRuntime {
       this.stop('A timed peripheral changed, so the simulation stopped to clear its queued edges. Press Run again.')
     }
     this.peripheralParts?.release(id)
+    this.virtualDisplay?.release(id)
     this.inputCleanups.get(id)?.()
     this.inputCleanups.delete(id)
     if (element) {
@@ -542,6 +547,7 @@ export class HardwareRuntime {
       if (this.simulator?.isRunning()) {
         const part = this.project?.components.find(part => part.id === id)
         if (part) this.peripheralParts?.attach(part, element)
+        if (part && this.virtualDisplayEnabled && isEspVirtualDisplayType(part.type)) this.virtualDisplay?.attach(id, element)
         this.attachInputs(id)
       }
     } else this.elements.delete(id)
@@ -736,13 +742,48 @@ export class HardwareRuntime {
     this.artifactId = artifact.id
     this.artifact = { ...artifact }
     this.resetSamples()
+    // Only firmware that actually speaks the frame protocol opts into the
+    // virtual display; arbitrary ESP sketches never see an injected byte.
+    this.virtualDisplay = null
+    this.virtualDisplayEnabled = ESP_BOARDS.has(project.board) && hasEspVirtualDisplayOled(project) && firmwareUsesEspVirtualDisplay(artifact)
+    if (this.virtualDisplayEnabled) {
+      this.virtualDisplay = new EspVirtualDisplay()
+      for (const part of project.components) {
+        if (!isEspVirtualDisplayType(part.type)) continue
+        const element = this.elements.get(part.id)
+        if (element) this.virtualDisplay.attach(part.id, element)
+      }
+    }
     const simulator: Simulator = ESP_BOARDS.has(project.board) ? new EspEmulator(espChip(project.board)) : PICO_BOARDS.has(project.board) ? new RP2040Simulator(new PinManager()) : new AVRSimulator(new PinManager(), project.board === 'arduino-mega' ? 'mega' : 'uno')
     this.simulator = simulator
     activeRuntimes.add(this)
     const previousSerial = simulator.onSerialData
+    const appendSerial = (text: string) => {
+      if (this.simulator === simulator && !this.disposed) this.serial = (this.serial + text).slice(-65536)
+    }
+    let frameParser: EspFrameParser | null = null
+    let handshakeHelloIndex = -1
+    if (this.virtualDisplayEnabled && simulator instanceof EspEmulator) {
+      frameParser = new EspFrameParser(
+        bytes => this.virtualDisplay?.renderFrame(bytes),
+        text => appendSerial(text),
+      )
+    }
     const captureSerial = (char: string, uart?: number) => {
       previousSerial?.(char, uart)
-      if (this.simulator === simulator && !this.disposed && (uart === undefined || uart === 0)) this.serial = (this.serial + char).slice(-65536)
+      if (this.simulator !== simulator || this.disposed || (uart !== undefined && uart !== 0)) return
+      if (frameParser) {
+        frameParser.consume(char)
+        // Boot-byte injection can be lost if the guest has not configured the
+        // UART yet. The serial marker gives the firmware one more chance to
+        // enter virtual-display mode before it initializes I2C. Track the marker
+        // by index so a guest reboot receives the handshake again.
+        const helloIndex = this.serial.indexOf('Hello World from ESP32-S3', handshakeHelloIndex + 1)
+        if (helloIndex >= 0 && helloIndex !== handshakeHelloIndex) {
+          handshakeHelloIndex = helloIndex
+          try { simulator.injectByte?.(0x56) } catch { /* a late byte is harmless */ }
+        }
+      } else appendSerial(char)
     }
     simulator.onSerialData = captureSerial
     const previousBaud = simulator.onBaudRateChange
@@ -793,8 +834,12 @@ export class HardwareRuntime {
         }
       }
       this.attachInputs()
-      if (simulator instanceof EspEmulator) await simulator.start()
-      else simulator.start()
+      if (simulator instanceof EspEmulator) {
+        if (this.virtualDisplayEnabled) {
+          try { simulator.injectByte?.(0x56) } catch { /* the serial-marker fallback will retry */ }
+        }
+        await simulator.start()
+      } else simulator.start()
       this.ensureTimer()
       if (!(simulator instanceof EspEmulator)) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
       if (this.disposed || this.simulator !== simulator || this.startupVersion !== startupVersion || !simulator.isRunning() || simulator.getCurrentCycles() <= 0) throw new Error('Emulator did not start executing firmware. Keep this browser tab visible.')
@@ -997,7 +1042,7 @@ export class HardwareRuntime {
       limitations: [
         esp ? 'Official esp-emulator v0.48.0 WASM executes ESP32-C3 RISC-V or ESP32-S3 Xtensa firmware from a complete merged flash image, booting its embedded ROM. CPU cycles and clock are reported by the worker. Classic ESP32 is not supported. UART text/input is connected; USB CDC is not integrated. WireUp reads sketch WiFi credentials into the simulated AP and starts a local TAP/NAT bridge automatically before startup, giving guest Ethernet real DHCP, DNS and HTTPS access without fabricated responses; no Bluetooth bridge is provided.' : pico ? 'RP2040 GPIO, UART0, timers and ADC use the real single-core emulator at 125 MHz; USB CDC, second core and wireless are not supported.' : 'Uno/Nano ATmega328P or Mega ATmega2560 GPIO, UART0, timers and ADC use the real AVR emulator at 16 MHz; Nano A6/A7 are analog-only, not digital channels.',
         ...(this.project?.board === 'pi-pico-w' ? ['Pico W compatibility is RP2040 CPU and external GPIO/UART0 only. CYW43 radio, WiFi, Bluetooth and the CYW43-controlled onboard LED are not emulated; firmware that initializes CYW43 may stall. GP25 is not the Pico W onboard LED.'] : []),
-        esp ? 'ESP GPIO observations are coarse 150 ms snapshots of output and output-enable registers, not edge-accurate capture. Input readback and pull configuration are unavailable in the pinned WASM API; input levels reflect host button injection only and otherwise remain unknown. Button release drives the opposite rail as a logical approximation. PWM, addressable onboard LEDs and external sensor/bus models are not integrated.' : 'Digital edge capture uses simulator timestamps; the bounded shared ring drops oldest edges on overrun. Unobserved levels are unknown.',
+        esp ? 'ESP GPIO observations are coarse 150 ms snapshots of output and output-enable registers, not edge-accurate capture. Input readback and pull configuration are unavailable in the pinned WASM API; input levels reflect host button injection only and otherwise remain unknown. Button release drives the opposite rail as a logical approximation. PWM, addressable onboard LEDs and external I2C/SPI sensor models are not integrated. SSD1306 OLED is the exception: firmware that opts into the virtual-display handshake emits its real Adafruit GFX framebuffer over UART, and WireUp paints it with the same SSD1306Core used by the AVR I2C model; the guest SDA/SCL pins are not used by that channel.' : 'Digital edge capture uses simulator timestamps; the bounded shared ring drops oldest edges on overrun. Unobserved levels are unknown.',
         'LED wiring is digital continuity only; resistor current and analog/SPICE measurements are not modeled by this runtime.',
         'LEDs and rail-connected pushbuttons retain digital behavior. The scoped Uno/Nano/Mega adapter reuses upstream rotary and slide potentiometer ADC, servo pulse decoding and HC-SR04 timed echo behavior only with valid board-specific signals and the selected board’s 5V/ground wiring. Nano A6/A7 accept potentiometer ADC input only. Common-cathode RGB digital/PWM channels and DHT22 temperature/humidity are connected through the original upstream models. Common-anode RGB and these Pico peripheral paths are not enabled.',
         ...(pico ? ['The Pico/Pico W adapter is limited to upstream rotary and slide potentiometer ADC input on external GP26–GP28 with the selected board’s 3V3/ground wiring. GP29, servo and HC-SR04 are not enabled. Rotary potentiometer behavior is verified with real Pico/Pico W firmware; slider behavior is verified on Uno only.'] : []),
@@ -1006,7 +1051,9 @@ export class HardwareRuntime {
         'Analog joystick reuses the original upstream Uno handler with VCC on 5V, GND on ground and VERT/HORZ on distinct A0–A5 pins. Optional SEL must use a separate digital-capable GPIO; button events drive active-low input. Element xValue/yValue directions (−1–1) map to 0–5V, default center 2.5V; original panel xAxis/yAxis controls (−512–512) use the upstream (axis + 512)/1023 scaling. Other boards and buzzer/audio integration are not enabled by this batch.',
         'PIR reuses the original upstream digital model on Uno only: VCC requires 5V, GND requires ground and OUT requires a digital-capable GPIO. Click or trigger: true starts/restarts a three-second browser-wall-clock HIGH pulse; it is not timed in guest cycles. Slide switches use the original rail-selected digital handler on Uno/Nano/Mega: pin 1 requires ground, pin 3 requires 5V and pin 2 requires a digital-capable GPIO. Open contacts and contact bounce are not modeled.',
         'The passive 4×4 membrane keypad reuses the original upstream matrix-keypad line engine on Uno only. R1–R4 and C1–C4 require eight distinct D2–D13 GPIOs (D0/D1 reserved for Serial), with no VCC/GND. Guest-cycle pad changes support row-first and column-first scanning with INPUT_PULLUP and released inactive outputs. The matrix model includes ghosting; contact bounce and electrical current are not modeled. Removing/replacing the element or changing its column count stops the runtime to clear queued edges and held pads.',
-        'SSD1306 OLED, I2C LCD1602/LCD2004, MPU6050, DS1307 and DS3231 use their original upstream I2C models and scoped bus fabric on Uno A4/A5 only. VCC/VIN accepts Uno 3V3 or 5V; the 8-pin 3V3 pad requires Uno 3V3. Other boards and unwired displays are not enabled.',
+        this.virtualDisplayEnabled
+          ? 'SSD1306 OLED on this ESP32-S3 run uses WireUp’s virtual-display channel, not guest I2C: the firmware’s real Adafruit GFX framebuffer is sent over UART and rendered by the same SSD1306Core as the AVR OLED. The UART frame lines are filtered from the serial monitor; SDA/SCL wiring is still shown for hardware reference. I2C LCD1602/LCD2004, MPU6050, DS1307 and DS3231 remain AVR-only.'
+          : 'SSD1306 OLED, I2C LCD1602/LCD2004, MPU6050, DS1307 and DS3231 use their original upstream I2C models and scoped bus fabric on Uno A4/A5 only. VCC/VIN accepts Uno 3V3 or 5V; the 8-pin 3V3 pad requires Uno 3V3. Other boards and unwired displays are not enabled.',
         'Only the 8-pin SSD1306 SPI path is enabled, using the original upstream model and existing Uno AVR SPI controller: CLK/SCK requires D13, DATA/MOSI requires D11, and CS/DC require distinct GPIOs. Protocol is selected by the actual protocol property or, when absent, a GPIO-connected CS. RST is optional and must use a separate GPIO when wired; the upstream SPI model does not emulate the RST pad. SD and MFRC522 SPI integration remain deferred.',
         ...supportWarnings,
       ],
