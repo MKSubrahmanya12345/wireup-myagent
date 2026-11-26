@@ -1,18 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type UIEvent } from 'react'
 import { FileText, FolderOpen, RefreshCw } from 'lucide-react'
+import { hardwareApi, HardwareApiError, type HardwareProject, type ProjectFileListing } from '@/lib/hardware'
 import { highlightSource, lineCount, sourceLanguage } from '@/lib/source-highlight'
 import './project-file-viewer.css'
 
-type ProjectListing = { root: string; projects: Array<{ name: string; files: string[] }> }
-
 type ProjectFilesValue = {
-  projectNames: string[]
   project: string
-  setProject: (value: string) => void
   files: string[]
   activeFile: string
   setFile: (value: string) => void
   content: string
+  loaded: boolean
   dirty: boolean
   saving: boolean
   error: string
@@ -20,62 +18,61 @@ type ProjectFilesValue = {
   refresh: () => Promise<void>
   updateContent: (value: string) => void
   saveActiveFile: () => Promise<void>
-  saveContent: (value: string) => Promise<void>
+  saveContent: (value: string, path?: string) => Promise<void>
 }
 
 const ProjectFilesContext = createContext<ProjectFilesValue | null>(null)
 
-function fileUrl(project: string, file: string): string {
-  const segments = file.split('/').map(encodeURIComponent).join('/')
-  return `/api/project-files/${encodeURIComponent(project)}/${segments}`
-}
-
-/** Reads and writes the real WireUp project directory through Vite dev middleware. */
-export function ProjectFilesProvider({ children }: { children: ReactNode }) {
-  const [listing, setListing] = useState<ProjectListing | null>(null)
-  const [project, setProject] = useState('')
+/** Reads and writes the project's wireup-files directory through the authenticated backend. */
+export function ProjectFilesProvider({ projectId, children }: { projectId: string; children: ReactNode }) {
+  const [listing, setListing] = useState<ProjectFileListing | null>(null)
   const [file, setFile] = useState('')
   const [savedContents, setSavedContents] = useState<Record<string, string>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const projectMeta = useRef<HardwareProject | null>(null)
+  const requestEpoch = useRef(0)
 
   const refresh = useCallback(async () => {
+    const epoch = ++requestEpoch.current
     setLoading(true)
     setError('')
     try {
-      const response = await fetch('/api/project-files', { cache: 'no-store' })
-      if (!response.ok) throw new Error(`Project directory unavailable (${response.status}).`)
-      const next = await response.json() as ProjectListing
+      // The backend creates/migrates the folder and keeps the firmware mirror in sync.
+      const meta = await hardwareApi.getProject(projectId)
+      const next = await hardwareApi.listProjectFiles(projectId)
+      if (epoch !== requestEpoch.current) return
+      projectMeta.current = meta
       setListing(next)
       setSavedContents({})
-      setProject((current) => next.projects.some((item) => item.name === current)
-        ? current
-        : next.projects[0]?.name ?? '')
+      setDrafts({})
+      setFile('')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to read the project directory.')
+      if (epoch === requestEpoch.current) setError(reason instanceof Error ? reason.message : 'Unable to read the project directory.')
     } finally {
-      setLoading(false)
+      if (epoch === requestEpoch.current) setLoading(false)
     }
-  }, [])
+  }, [projectId])
 
   useEffect(() => { void refresh() }, [refresh])
 
-  const projectNames = useMemo(() => listing?.projects.map((item) => item.name) ?? [], [listing])
-  const files = useMemo(() => listing?.projects.find((item) => item.name === project)?.files ?? [], [listing, project])
-  const activeFile = files.includes(file) ? file : files.find((name) => name.endsWith('sketch.ino')) ?? files[0] ?? ''
+  const project = projectId
+  const files = useMemo(() => listing?.files ?? [], [listing])
+  const activeFile = files.includes(file) ? file
+    : files.find((name) => name === projectMeta.current?.firmware?.filename)
+    ?? files.find((name) => name.endsWith('sketch.ino')) ?? files[0] ?? ''
   const fileKey = project && activeFile ? `${project}/${activeFile}` : ''
   const content = fileKey ? drafts[fileKey] ?? savedContents[fileKey] ?? '' : ''
+  const loaded = Boolean(fileKey && Object.prototype.hasOwnProperty.call(savedContents, fileKey))
   const dirty = fileKey ? Object.prototype.hasOwnProperty.call(drafts, fileKey) && drafts[fileKey] !== savedContents[fileKey] : false
 
   useEffect(() => {
     if (!fileKey) return
     const controller = new AbortController()
-    void fetch(fileUrl(project, activeFile), { signal: controller.signal, cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Unable to read ${activeFile} (${response.status}).`)
-        const text = await response.text()
+    void hardwareApi.readProjectFile(projectId, activeFile, { signal: controller.signal })
+      .then((text) => {
         if (controller.signal.aborted) return
         setSavedContents((current) => ({ ...current, [fileKey]: text }))
         setError('')
@@ -85,48 +82,58 @@ export function ProjectFilesProvider({ children }: { children: ReactNode }) {
         setError(reason instanceof Error ? reason.message : `Unable to read ${activeFile}.`)
       })
     return () => controller.abort()
-  }, [activeFile, fileKey, project])
+  }, [activeFile, fileKey, projectId])
 
   const updateContent = useCallback((value: string) => {
     if (!fileKey) return
     setDrafts((current) => ({ ...current, [fileKey]: value }))
   }, [fileKey])
 
-  const saveContent = useCallback(async (value: string) => {
-    if (!fileKey || saving) return
+  const saveContent = useCallback(async (value: string, path = activeFile) => {
+    if (!projectId || !path) throw new Error('Select a file before saving.')
+    if (saving) throw new Error('A save is already in progress.')
+    const key = `${projectId}/${path}`
+    const setFirmware = sourceLanguage(path) === 'cpp'
     setSaving(true)
     setError('')
-    setDrafts((current) => ({ ...current, [fileKey]: value }))
+    setDrafts((current) => ({ ...current, [key]: value }))
     try {
-      const response = await fetch(fileUrl(project, activeFile), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: value,
-      })
-      if (!response.ok) throw new Error(`Unable to save ${activeFile} (${response.status}).`)
-      setSavedContents((current) => ({ ...current, [fileKey]: value }))
+      let meta = projectMeta.current ?? await hardwareApi.getProject(projectId)
+      let result
+      try {
+        result = await hardwareApi.writeProjectFile(projectId, path, value, meta.revision, setFirmware)
+      } catch (reason) {
+        // A concurrent agent edit can move the revision between read and save.
+        // Rebase once, then fail visibly instead of reporting a false SAVED.
+        if (!(reason instanceof HardwareApiError && reason.status === 409)) throw reason
+        meta = await hardwareApi.getProject(projectId)
+        projectMeta.current = meta
+        result = await hardwareApi.writeProjectFile(projectId, path, value, meta.revision, setFirmware)
+      }
+      projectMeta.current = result.project
+      setSavedContents((current) => ({ ...current, [key]: value }))
       setDrafts((current) => {
         const next = { ...current }
-        if (next[fileKey] === value) delete next[fileKey]
+        if (next[key] === value) delete next[key]
         return next
       })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : `Unable to save ${activeFile}.`)
+      setError(reason instanceof Error ? reason.message : `Unable to save ${path}.`)
       throw reason
     } finally {
       setSaving(false)
     }
-  }, [activeFile, fileKey, project, saving])
+  }, [activeFile, projectId, saving])
 
   const saveActiveFile = useCallback(async () => {
     if (!dirty) return
-    await saveContent(content)
-  }, [content, dirty, saveContent])
+    await saveContent(content, activeFile)
+  }, [activeFile, content, dirty, saveContent])
 
   const value = useMemo<ProjectFilesValue>(() => ({
-    projectNames, project, setProject, files, activeFile, setFile, content,
+    project, files, activeFile, setFile, content, loaded,
     dirty, saving, error, loading, refresh, updateContent, saveActiveFile, saveContent,
-  }), [projectNames, project, files, activeFile, content, dirty, saving, error, loading, refresh, updateContent, saveActiveFile, saveContent])
+  }), [project, files, activeFile, content, loaded, dirty, saving, error, loading, refresh, updateContent, saveActiveFile, saveContent])
 
   return <ProjectFilesContext.Provider value={value}>{children}</ProjectFilesContext.Provider>
 }
@@ -139,16 +146,13 @@ export function useProjectFiles() {
 
 /** Compact file picker shown under the catalog in the left column. */
 export function ProjectFileList() {
-  const { projectNames, project, setProject, files, activeFile, setFile, error, loading, refresh } = useProjectFiles()
+  const { project, files, activeFile, setFile, error, loading, refresh } = useProjectFiles()
   return (
     <div className="pfv pfv-list">
       <div className="pfv-toolbar">
         <FolderOpen size={13} />
-        <select aria-label="Project" value={project} onChange={(event) => { setProject(event.target.value); setFile('') }}>
-          {loading && <option value="">Reading projects…</option>}
-          {!loading && !project && <option value="">No projects</option>}
-          {projectNames.map((name) => <option key={name} value={name}>{name}</option>)}
-        </select>
+        <code className="pfv-project-id" title={project}>{project || 'No project'}</code>
+        <span className="pfv-folder-label">wireup-files</span>
         <button type="button" aria-label="Refresh files" title="Refresh files" onClick={() => void refresh()}><RefreshCw size={12} /></button>
       </div>
       {error && <p className="pfv-error" role="alert">{error}</p>}

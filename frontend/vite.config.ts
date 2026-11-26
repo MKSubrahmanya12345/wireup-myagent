@@ -1,9 +1,8 @@
 import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import net from 'node:net'
-import { homedir } from 'node:os'
 import path from 'node:path'
 import type { Duplex } from 'node:stream'
 import { fileURLToPath, pathToFileURL, URL } from 'node:url'
@@ -37,108 +36,6 @@ function serveRepoVendor(): Plugin {
       server.middlewares.use((req, _res, next) => {
         if (req.url?.startsWith('/vendor/')) {
           req.url = '/@fs/' + pathToFileURL(repoRoot).href.slice('file:///'.length) + req.url.slice(1)
-        }
-        next()
-      })
-    },
-  }
-}
-
-/**
- * Dev-only read/write endpoint for the WireUp project directory. The browser
- * cannot access ~/Desktop/wireup-projects directly, so the viewer calls this.
- */
-function serveProjectFiles(): Plugin {
-  const root = path.resolve(process.env.WIREUP_PROJECTS_DIR || path.join(homedir(), 'Desktop', 'wireup-projects'))
-  const rootPrefix = root + path.sep
-
-  const relativeFiles = (directory: string, prefix = ''): string[] => {
-    try {
-      return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-        const relative = prefix ? `${prefix}/${entry.name}` : entry.name
-        const absolute = path.join(directory, entry.name)
-        if (entry.isDirectory()) return relativeFiles(absolute, relative)
-        return entry.isFile() ? [relative] : []
-      })
-    } catch {
-      return []
-    }
-  }
-
-  const send = (res: any, status: number, type: string, body: string) => {
-    res.statusCode = status
-    res.setHeader('Content-Type', type)
-    res.setHeader('Cache-Control', 'no-store')
-    res.end(body)
-  }
-
-  const readText = (req: any, maxBytes = 4 * 1024 * 1024): Promise<string> => new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
-    let bytes = 0
-    req.on('data', (chunk: Buffer) => {
-      bytes += chunk.length
-      if (bytes <= maxBytes) chunks.push(Buffer.from(chunk))
-    })
-    req.on('end', () => bytes > maxBytes
-      ? reject(new Error('File is too large to save from the browser.'))
-      : resolve(Buffer.concat(chunks).toString('utf8')))
-    req.on('error', reject)
-  })
-
-  return {
-    name: 'serve-project-files',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const url = (req.url || '').split('?')[0]
-        if (url === '/api/project-files') {
-          let projects: Array<{ name: string; files: string[] }> = []
-          try {
-            projects = readdirSync(root, { withFileTypes: true })
-              .filter((entry) => entry.isDirectory())
-              .map((entry) => ({ name: entry.name, files: relativeFiles(path.join(root, entry.name)) }))
-              .sort((a, b) => a.name.localeCompare(b.name))
-          } catch (error) {
-            return send(res, 500, 'application/json', JSON.stringify({ error: (error as Error).message }))
-          }
-          return send(res, 200, 'application/json', JSON.stringify({ root, projects }))
-        }
-        const read = url.match(/^\/api\/project-files\/(.+)$/)
-        if (read) {
-          if (!['GET', 'HEAD', 'PUT', 'POST'].includes(req.method || '')) {
-            return send(res, 405, 'text/plain', 'Unsupported method.')
-          }
-          let relative: string
-          try {
-            relative = decodeURIComponent(read[1])
-          } catch {
-            return send(res, 400, 'text/plain', 'Invalid file path.')
-          }
-          const absolute = path.resolve(root, relative)
-          if (absolute === root || !absolute.startsWith(rootPrefix)) {
-            return send(res, 403, 'text/plain', 'Outside the project directory.')
-          }
-          try {
-            if (!statSync(absolute).isFile()) return send(res, 404, 'text/plain', 'Not a file.')
-            if (!realpathSync(absolute).startsWith(rootPrefix)) {
-              return send(res, 403, 'text/plain', 'Outside the project directory.')
-            }
-          } catch (error) {
-            return send(res, 404, 'text/plain', (error as Error).message)
-          }
-          if (req.method === 'PUT' || req.method === 'POST') {
-            void readText(req).then((body) => {
-              writeFileSync(absolute, body, 'utf8')
-              send(res, 200, 'application/json', JSON.stringify({ ok: true, bytes: Buffer.byteLength(body, 'utf8') }))
-            }).catch((error) => {
-              if (!res.headersSent) send(res, 500, 'text/plain', error instanceof Error ? error.message : 'Could not save the file.')
-            })
-            return
-          }
-          try {
-            return send(res, 200, 'text/plain; charset=utf-8', readFileSync(absolute, 'utf8'))
-          } catch (error) {
-            return send(res, 404, 'text/plain', (error as Error).message)
-          }
         }
         next()
       })
@@ -412,6 +309,337 @@ function serveEspWifiBridge(): Plugin {
   }
 }
 
+/**
+ * Dev-only bridge from the ESP32 joystick channel to the local Android
+ * appliance. Firmware prints `WUANDROID:<DIRECTION>` on UART; the browser
+ * runtime posts it here, and this plugin translates it into ADB input on the
+ * already-installed Play Store game. The appliance token is read from its
+ * private on-disk secret and is never sent to the browser or stored in a
+ * WireUp project.
+ */
+function serveAndroidSnakeBridge(): Plugin {
+  const applianceUrl = (process.env.ANDROID_APPLIANCE_URL || 'http://127.0.0.1:6090').replace(/\/+$/, '')
+  const tokenFile = process.env.ANDROID_APPLIANCE_TOKEN_FILE || '/home/subbu/.local/share/android-appliance/appliance/secrets/api-token'
+  const configFile = process.env.ANDROID_SNAKE_CONFIG || '/home/subbu/Desktop/wireup-projects/3c009cdd13a447d291969b38a48238e8/android-files/snake-controller.json'
+  const statusPath = '/api/android-bridge/status'
+  const inputPath = '/api/android-bridge/input'
+  const screenshotPath = '/api/android-bridge/screenshot'
+  // Kept outside /api so the Vite dev proxy does not claim the WS upgrade.
+  const sessionPath = '/android-bridge/session'
+  const directions = new Set(['UP', 'DOWN', 'LEFT', 'RIGHT', 'OK'])
+  // The appliance derives TURN URLs from the Host header of the signaling
+  // request. The browser reaches the published TURN port on localhost, so
+  // rewrite only the URLs in the signaling reply; credentials stay untouched.
+  const turnHost = process.env.ANDROID_TURN_HOST || '127.0.0.1'
+  const turnPort = Number(process.env.ANDROID_TURN_PORT || 3478)
+
+  type BridgeConfig = {
+    name?: string
+    package: string
+    swipe: { start: [number, number]; distance: number; durationMs: number }
+    taps: Record<string, [number, number]>
+  }
+
+  const sendJson = (res: any, value: unknown, status = 200) => {
+    res.statusCode = status
+    res.setHeader('Content-Type', 'application/json')
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(JSON.stringify(value))
+  }
+
+  const token = () => {
+    try {
+      return readFileSync(tokenFile, 'utf8').trim()
+    } catch {
+      throw new Error(`Android appliance token is unavailable at ${tokenFile}`)
+    }
+  }
+
+  const config = (): BridgeConfig => {
+    try {
+      const data = JSON.parse(readFileSync(configFile, 'utf8')) as Partial<BridgeConfig>
+      if (!data.package || typeof data.package !== 'string') throw new Error('package is missing')
+      const start = data.swipe?.start
+      if (!Array.isArray(start) || start.length !== 2 || start.some(n => !Number.isFinite(n))) {
+        throw new Error('swipe.start must be two finite numbers')
+      }
+      const distance = Number(data.swipe?.distance)
+      const durationMs = Number(data.swipe?.durationMs)
+      if (!Number.isFinite(distance) || distance <= 0 || !Number.isFinite(durationMs) || durationMs <= 0) {
+        throw new Error('swipe distance and durationMs must be positive numbers')
+      }
+      const taps: Record<string, [number, number]> = {}
+      for (const [key, point] of Object.entries(data.taps ?? {})) {
+        if (Array.isArray(point) && point.length === 2 && point.every(n => Number.isFinite(n))) {
+          taps[key] = [point[0], point[1]]
+        }
+      }
+      return {
+        name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : undefined,
+        package: data.package,
+        swipe: { start: [start[0], start[1]], distance, durationMs },
+        taps,
+      }
+    } catch (error) {
+      throw new Error(`Android Snake config is invalid: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  const appliance = async (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers)
+    headers.set('Authorization', `Bearer ${token()}`)
+    if (init.body !== undefined) headers.set('Content-Type', 'application/json')
+    let response: Response
+    try {
+      response = await fetch(`${applianceUrl}/api/v1${path}`, { ...init, headers })
+    } catch (error) {
+      throw new Error(`Android appliance is unreachable: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 300)
+      throw new Error(`Android appliance ${path} failed (${response.status}): ${detail}`)
+    }
+    const contentType = response.headers.get('content-type') || ''
+    return contentType.includes('json') ? response.json() : response.text()
+  }
+
+  /** Raw PNG proxy: the browser never sees the appliance token. */
+  const screenshot = async () => {
+    const headers = new Headers()
+    headers.set('Authorization', `Bearer ${token()}`)
+    let response: Response
+    try {
+      response = await fetch(`${applianceUrl}/api/v1/screenshot?format=png&max_size=480`, { headers })
+    } catch (error) {
+      throw new Error(`Android appliance screenshot is unreachable: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (!response.ok) {
+      throw new Error(`Android appliance screenshot failed (${response.status})`)
+    }
+    return Buffer.from(await response.arrayBuffer())
+  }
+
+  const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+  const waitForAndroid = async () => {
+    let state = await appliance('/status') as { state?: string; boot_completed?: boolean }
+    if (state.state === 'stopped') {
+      state = await appliance('/start', { method: 'POST', body: JSON.stringify({ wait: false }) }) as { state?: string; boot_completed?: boolean }
+    }
+    if (state.state !== 'running' || !state.boot_completed) {
+      try {
+        state = await appliance('/wait', { method: 'POST', body: JSON.stringify({ timeout: 180 }) }) as { state?: string; boot_completed?: boolean }
+      } catch (error) {
+        // A boot that times out still leaves the appliance usable; report its
+        // latest state so the caller can decide whether to retry.
+        const latest = await appliance('/status') as { state?: string; boot_completed?: boolean }
+        if (latest.state !== 'running' || !latest.boot_completed) throw error
+        state = latest
+      }
+    }
+    return state
+  }
+
+  const shell = (command: string) => appliance('/shell', {
+    method: 'POST',
+    body: JSON.stringify({ command, timeout: 30 }),
+  })
+
+  const uiText = async () => {
+    const data = await appliance('/ui?format=compact') as { nodes?: Array<Record<string, unknown>> }
+    return (data.nodes ?? [])
+      .flatMap(node => [node.text, node.desc, node.class])
+      .filter(value => typeof value === 'string')
+      .join('\n')
+  }
+
+  const tap = async (cfg: BridgeConfig, key: string) => {
+    const point = cfg.taps[key]
+    if (!point) throw new Error(`Android Snake config has no tap named ${key}`)
+    await shell(`input tap ${Math.round(point[0])} ${Math.round(point[1])}`)
+  }
+
+  const launchAndRead = async (cfg: BridgeConfig) => {
+    await appliance(`/apps/${encodeURIComponent(cfg.package)}/launch`, { method: 'POST' })
+    await delay(350)
+    return uiText()
+  }
+
+  const ensureGameRunning = async (cfg: BridgeConfig) => {
+    const text = await launchAndRead(cfg)
+    if (/PLAY AGAIN/i.test(text)) {
+      await tap(cfg, 'playAgain')
+    } else if (/RESUME/i.test(text)) {
+      await tap(cfg, 'resume')
+    } else if (/INFINITY/i.test(text) && /CLASSIC/i.test(text)) {
+      await tap(cfg, 'start')
+    }
+    return uiText()
+  }
+
+  const readBody = (req: IncomingMessage) => new Promise<string>((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', chunk => chunks.push(Buffer.from(chunk)))
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+
+  const rewriteTurnUrls = (value: unknown): unknown => {
+    if (!Array.isArray(value)) return value
+    return value.map((url: unknown) => {
+      if (typeof url !== 'string') return url
+      const match = /^(turns?|stuns?):(\[[^\]]+\]|[^:?]+):(\d+)(.*)$/i.exec(url)
+      if (!match) return url
+      const host = turnHost.includes(':') ? `[${turnHost}]` : turnHost
+      return `${match[1]}:${host}:${turnPort}${match[4]}`
+    })
+  }
+
+  /** Proxy the appliance's WebRTC signaling without giving the browser its token. */
+  const proxySession = (ws: WebSocket) => {
+    let upstream: WebSocket
+    try {
+      upstream = new WebSocket(`${applianceUrl.replace(/^http/, 'ws')}/api/v1/session`, {
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+    } catch (error) {
+      ws.close(1011, error instanceof Error ? error.message : 'Android stream is unavailable.')
+      return
+    }
+    const pending: string[] = []
+    const forward = (data: RawData) => {
+      const text = data.toString()
+      if (upstream.readyState === WebSocket.OPEN) upstream.send(text)
+      else if (upstream.readyState === WebSocket.CONNECTING) pending.push(text)
+    }
+    ws.on('message', forward)
+    upstream.on('open', () => {
+      for (const text of pending.splice(0)) upstream.send(text)
+    })
+    upstream.on('message', (data: RawData) => {
+      if (ws.readyState !== WebSocket.OPEN) return
+      let text = data.toString()
+      try {
+        const message = JSON.parse(text) as { type?: string; state?: string; iceServers?: Array<{ urls?: unknown }> }
+        if (message.type === 'stream' && message.state === 'configured' && Array.isArray(message.iceServers)) {
+          message.iceServers = message.iceServers.map(server => ({ ...server, urls: rewriteTurnUrls(server.urls) }))
+          text = JSON.stringify(message)
+        }
+      } catch {
+        // Forward non-JSON data unchanged.
+      }
+      ws.send(text)
+    })
+    const closeUpstream = () => { if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close() }
+    ws.on('close', closeUpstream)
+    ws.on('error', closeUpstream)
+    upstream.on('close', (code, reason) => {
+      if (ws.readyState === WebSocket.OPEN) ws.close(code, reason.toString().slice(0, 123))
+    })
+    upstream.on('error', () => {
+      if (ws.readyState === WebSocket.OPEN) ws.close(1011, 'Android signaling relay failed.')
+      closeUpstream()
+    })
+  }
+
+  return {
+    name: 'serve-android-snake-bridge',
+    configureServer(server) {
+      const httpServer = server.httpServer
+      if (httpServer) {
+        const wss = new WebSocketServer({ noServer: true })
+        const onUpgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+          const pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname
+          if (pathname !== sessionPath) return
+          wss.handleUpgrade(request, socket, head, ws => proxySession(ws as WebSocket))
+        }
+        httpServer.on('upgrade', onUpgrade)
+        httpServer.once('close', () => {
+          httpServer.off('upgrade', onUpgrade)
+          for (const client of wss.clients) client.close(1001, 'Vite server stopped.')
+          wss.close()
+        })
+      }
+
+      server.middlewares.use(async (req, res, next) => {
+        const url = (req.url || '').split('?')[0]
+        if (url !== statusPath && url !== inputPath && url !== screenshotPath) return next()
+
+        try {
+          if (url === screenshotPath) {
+            if (req.method !== 'GET') {
+              res.statusCode = 405
+              res.setHeader('Allow', 'GET')
+              return res.end('Unsupported method.')
+            }
+            const png = await screenshot()
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'image/png')
+            res.setHeader('Cache-Control', 'no-store')
+            return res.end(png)
+          }
+
+          const cfg = config()
+          const state = await waitForAndroid()
+          if (url === statusPath) {
+            return sendJson(res, {
+              appliance: state.state ?? 'unknown',
+              boot_completed: Boolean(state.boot_completed),
+              name: cfg.name ?? cfg.package,
+              package: cfg.package,
+              controlMode: 'swipes',
+              ready: true,
+            })
+          }
+          if (req.method !== 'POST') {
+            res.statusCode = 405
+            res.setHeader('Allow', 'POST')
+            return res.end('Unsupported method.')
+          }
+          const body = JSON.parse((await readBody(req)) || '{}') as { direction?: string }
+          const direction = String(body.direction || '').toUpperCase()
+          if (!directions.has(direction)) {
+            return sendJson(res, { error: 'direction must be UP, DOWN, LEFT, RIGHT or OK' }, 400)
+          }
+
+          let action = 'swipe'
+          if (direction === 'OK') {
+            const text = await launchAndRead(cfg)
+            if (/PLAY AGAIN/i.test(text)) {
+              await tap(cfg, 'playAgain')
+              action = 'restart'
+            } else if (/RESUME/i.test(text)) {
+              await tap(cfg, 'resume')
+              action = 'resume'
+            } else if (/INFINITY/i.test(text) && /CLASSIC/i.test(text)) {
+              await tap(cfg, 'start')
+              action = 'start'
+            } else {
+              await tap(cfg, 'pause')
+              action = 'pause'
+            }
+          } else {
+            await ensureGameRunning(cfg)
+            const [sx, sy] = cfg.swipe.start
+            const d = cfg.swipe.distance
+            const targets: Record<string, [number, number]> = {
+              UP: [sx, sy - d],
+              DOWN: [sx, sy + d],
+              LEFT: [sx - d, sy],
+              RIGHT: [sx + d, sy],
+            }
+            const [tx, ty] = targets[direction]
+            await shell(`input swipe ${Math.round(sx)} ${Math.round(sy)} ${Math.round(tx)} ${Math.round(ty)} ${Math.round(cfg.swipe.durationMs)}`)
+          }
+          return sendJson(res, { ok: true, direction, action, package: cfg.package })
+        } catch (error) {
+          return sendJson(res, { error: error instanceof Error ? error.message : String(error) }, 500)
+        }
+      })
+    },
+  }
+}
+
 /** rp2040js probes require() via eval(); suppress only that vendored warning. */
 function ignoreVendoredRp2040EvalWarning(): Plugin {
   return {
@@ -440,13 +668,13 @@ export default defineConfig(({ mode }) => {
           target: `http://127.0.0.1:${backendPort}`,
           ws: true,
           changeOrigin: true,
-          // Bridge endpoints are served by serveEspWifiBridge(), not the backend.
-          bypass: (req) => req.url?.startsWith('/api/esp-wifi-bridge') ? false : undefined,
+          // Local bridge endpoints are served by Vite plugins, not the backend.
+          bypass: (req) => req.url?.startsWith('/api/esp-wifi-bridge') || req.url?.startsWith('/api/android-bridge') ? false : undefined,
         },
       },
     },
     envDir: repoRoot,
-    plugins: [react(), tailwindcss(), serveRepoVendor(), serveProjectFiles(), serveEspWifiBridge(), ignoreVendoredRp2040EvalWarning()],
+    plugins: [react(), tailwindcss(), serveRepoVendor(), serveEspWifiBridge(), serveAndroidSnakeBridge(), ignoreVendoredRp2040EvalWarning()],
     assetsInclude: ['**/*.wasm'],
     optimizeDeps: { include: ['avr8js', 'rp2040js', '@wokwi/elements', 'littlefs'] },
     build: { chunkSizeWarningLimit: 2000 },

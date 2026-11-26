@@ -3,6 +3,11 @@ import { Info, LoaderCircle, RotateCcw, ShieldCheck, Wrench, X } from 'lucide-re
 import { hardwareApi } from '../../lib/hardware'
 import type { FirmwareConfigField, FirmwareConfigInstructions } from '../../lib/hardware'
 
+/** Sensitive values are never returned by the server; blank means keep the sketch literal. */
+function initialValue(field: FirmwareConfigField): string {
+  return field.sensitive ? '' : field.current_value
+}
+
 export function FirmwareConfigDialog({
   projectId,
   fields,
@@ -16,7 +21,7 @@ export function FirmwareConfigDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map(field => [field.id, field.current_value])),
+    Object.fromEntries(fields.map(field => [field.id, initialValue(field)])),
   )
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [instructions, setInstructions] = useState<Record<string, FirmwareConfigInstructions>>({})
@@ -52,7 +57,11 @@ export function FirmwareConfigDialog({
     setSubmitting(true)
     setError('')
     try {
-      await onSubmit(values)
+      // An empty input means "leave the literal already in the sketch alone".
+      // Sensitive fields arrive blank by design, so never submit those blanks.
+      await onSubmit(Object.fromEntries(
+        fields.map(field => [field.id, values[field.id] ?? '']).filter(([, value]) => value !== ''),
+      ))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not compile with these values.')
       setSubmitting(false)
@@ -67,7 +76,7 @@ export function FirmwareConfigDialog({
       const visible = !field.sensitive || revealed[field.id] === true
       return <section className="hw-config-field" key={field.id} aria-label={field.label}>
         <div className="hw-config-field-head">
-          <label htmlFor={`config-${field.id}`}><strong>{field.label}</strong><small>{field.name} · line {field.line} · {field.kind.replaceAll('-', ' ')}</small></label>
+          <label htmlFor={`config-${field.id}`}><strong>{field.label}</strong><small>{field.name} · line {field.line} · {field.kind.replaceAll('-', ' ')}{field.sensitive && field.configured ? ' · saved in sketch' : ''}</small></label>
           <button
             type="button"
             className="hw-config-info"
@@ -86,11 +95,13 @@ export function FirmwareConfigDialog({
             autoComplete={field.sensitive ? 'new-password' : 'off'}
             spellCheck={false}
             value={values[field.id] ?? ''}
-            placeholder={field.current_value || `Enter ${field.label}`}
+            placeholder={field.sensitive
+              ? (field.configured ? 'Saved in sketch — leave blank to keep' : `Enter ${field.label}`)
+              : (field.current_value || `Enter ${field.label}`)}
             onChange={event => update(field.id, event.target.value)}
           />
           {field.sensitive && <button type="button" onClick={() => setRevealed(current => ({ ...current, [field.id]: !current[field.id] }))}>{visible ? 'Hide' : 'Show'}</button>}
-          <button type="button" title="Restore the value in the sketch" onClick={() => update(field.id, field.current_value)}>Reset</button>
+          <button type="button" title={field.sensitive ? 'Clear the override and keep the sketch value' : 'Restore the value in the sketch'} onClick={() => update(field.id, initialValue(field))}>{field.sensitive ? 'Clear' : 'Reset'}</button>
         </div>
         {help && <div className="hw-config-help" role="status">
           <span>{help.source === 'opencode' ? 'AI instructions from local OpenCode' : 'Offline instructions (OpenCode unavailable)'}</span>
@@ -102,7 +113,7 @@ export function FirmwareConfigDialog({
     <p className="hw-config-privacy"><ShieldCheck size={14} /> Only field names and kinds are sent to the AI helper. Your submitted values go straight to the compiler process for this build.</p>
     <footer>
       <button type="button" onClick={() => {
-        setValues(Object.fromEntries(fields.map(field => [field.id, field.current_value])))
+        setValues(Object.fromEntries(fields.map(field => [field.id, initialValue(field)])))
         setInstructions({})
         setError('')
       }}><RotateCcw size={13} /> Use sketch values</button>

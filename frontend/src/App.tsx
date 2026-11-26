@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { AndroidSimPanel } from '@/components/android-sim-panel'
 import { HardwareWorkspace } from '@/components/hardware/hardware-workspace'
 import { ProjectFileContent, ProjectFileList, ProjectFilesProvider, useProjectFiles } from '@/components/project-file-viewer'
 import { hardwareApi, type HardwareProjectSummary } from '@/lib/hardware'
@@ -68,33 +69,46 @@ function ProjectPicker() {
 
 /** The open firmware file is what Compile and Run save, configure and compile. */
 function ProjectWorkspace() {
-  const { activeFile, content, saveContent } = useProjectFiles()
-  const compileSource = activeFile && content && sourceLanguage(activeFile) === 'cpp'
+  const { activeFile, content, loaded, dirty, saveContent } = useProjectFiles()
+  const [rightView, setRightView] = useState<'files' | 'android'>('files')
+  const compileSource = activeFile && loaded && sourceLanguage(activeFile) === 'cpp'
     ? { path: activeFile, source: content }
     : null
-  const persistCompileSource = useCallback(async (source: string) => {
-    if (!activeFile || sourceLanguage(activeFile) !== 'cpp') return
-    await saveContent(source)
-  }, [activeFile, saveContent])
+  const persistCompileSource = useCallback(async (path: string, source: string) => {
+    if (sourceLanguage(path) !== 'cpp') throw new Error(`${path} is not a firmware source file.`)
+    await saveContent(source, path)
+  }, [saveContent])
+  const rightPanelHeader = (
+    <div className="hw-panel-flipper" role="tablist" aria-label="Right panel view">
+      <button type="button" role="tab" aria-selected={rightView === 'files'} onClick={() => setRightView('files')}>File viewer</button>
+      <button type="button" role="tab" aria-selected={rightView === 'android'} onClick={() => setRightView('android')}>Android sim</button>
+    </div>
+  )
   return <HardwareWorkspace
     fileListSlot={<ProjectFileList />}
-    fileViewerSlot={<ProjectFileContent />}
+    fileViewerSlot={rightView === 'files' ? <ProjectFileContent /> : <AndroidSimPanel />}
+    filePanelHeaderSlot={rightPanelHeader}
     compileSource={compileSource}
+    viewerDirty={dirty}
     onPersistCompileSource={persistCompileSource}
   />
+}
+
+function ProjectWorkspaceRoute() {
+  const { projectId } = useParams<{ projectId: string }>()
+  if (!projectId) return <Navigate to="/" replace />
+  return <ProjectFilesProvider projectId={projectId}><ProjectWorkspace /></ProjectFilesProvider>
 }
 
 export default function App() {
   return (
     <BrowserRouter>
-      <ProjectFilesProvider>
-        <Routes>
-          <Route path="/" element={<ProjectPicker />} />
-          <Route path="/projects" element={<ProjectPicker />} />
-          <Route path="/project/:projectId" element={<ProjectWorkspace />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </ProjectFilesProvider>
+      <Routes>
+        <Route path="/" element={<ProjectPicker />} />
+        <Route path="/projects" element={<ProjectPicker />} />
+        <Route path="/project/:projectId" element={<ProjectWorkspaceRoute />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </BrowserRouter>
   )
 }

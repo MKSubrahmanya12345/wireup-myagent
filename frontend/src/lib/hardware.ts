@@ -9,11 +9,12 @@ export type HardwareWire = { id: string; from: WireEndpoint; to: WireEndpoint; c
 export type Firmware = { filename: string; source: string; revision: number }
 export type HardwareArtifact = {
   id: string; format: string; board: string; source_revision: number; project_revision: number; hex: string; url?: string
+  config_fields_applied?: string[]; config_fingerprint?: string
 }
 export type CompilerResult = {
   status: string; source_revision?: number; project_revision?: number; stdout?: string; stderr?: string
   errors?: unknown[]; artifact?: HardwareArtifact | null; source?: string; auto_installed_libraries?: string[]
-  libraries?: string[]
+  libraries?: string[]; config_fields_applied?: string[]
 }
 export type FirmwareConfigField = {
   id: string
@@ -21,6 +22,7 @@ export type FirmwareConfigField = {
   label: string
   kind: 'wifi-ssid' | 'wifi-password' | 'secret' | 'url' | 'identity' | 'location' | 'text'
   sensitive: boolean
+  configured: boolean
   current_value: string
   line: number
   declaration: string
@@ -110,6 +112,36 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = 15_000, 
   } finally { deadline.dispose() }
 }
 
+export type ProjectFileListing = { project: string; files: string[] }
+export type ProjectFileWriteResult = { ok: boolean; bytes: number; project: HardwareProject }
+
+function projectFilePath(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/')
+}
+
+/** Project files are UTF-8 text, so they cannot go through the JSON request helper. */
+async function projectFileText(path: string, operation = 'Project file request', signal?: AbortSignal): Promise<string> {
+  const deadline = createRequestSignal(15_000, signal)
+  try {
+    const response = await fetch(apiUrl(`/api/hardware${path}`), {
+      headers: apiHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }), signal: deadline.signal,
+    })
+    const text = await response.text()
+    deadline.signal.throwIfAborted()
+    if (!response.ok) {
+      let detail = text
+      try { detail = JSON.parse(text)?.detail || text } catch { /* plain-text error */ }
+      throw new HardwareApiError(String(detail).slice(0, 800), response.status)
+    }
+    return text
+  } catch (error) {
+    if (deadline.timedOut) throw new HardwareApiError(`${operation} timed out. Retry shortly.`, 408)
+    if (deadline.signal.aborted) throw deadline.signal.reason
+    if (error instanceof HardwareApiError) throw error
+    throw new HardwareApiError('Unable to reach the hardware service.', 0)
+  } finally { deadline.dispose() }
+}
+
 export type PreflightFinding = {
   code: string
   severity: 'error' | 'warning' | 'info'
@@ -191,6 +223,18 @@ export const hardwareApi = {
     request<T>(`/project/${encodeURIComponent(project.id)}/command`, {
       method: 'POST', body: JSON.stringify({ name, args, runtime_token: project.runtime_token }), signal: options.signal,
     }, hardwareCommandTimeoutMs(project.board, name, options.compileTimeoutSeconds), `Hardware ${name.replaceAll('_', ' ')}`),
+  listProjectFiles: (projectId: string, options: HardwareRequestOptions = {}) =>
+    request<ProjectFileListing>(`/project/${encodeURIComponent(projectId)}/files`, { signal: options.signal }, 15_000, 'Project file list'),
+  readProjectFile: (projectId: string, path: string, options: HardwareRequestOptions = {}) =>
+    projectFileText(`/project/${encodeURIComponent(projectId)}/files/${projectFilePath(path)}`, 'Project file read', options.signal),
+  writeProjectFile: (projectId: string, path: string, content: string, expectedRevision?: number, setFirmware = false, options: HardwareRequestOptions = {}) =>
+    request<ProjectFileWriteResult>(`/project/${encodeURIComponent(projectId)}/files/${projectFilePath(path)}`, {
+      method: 'PUT', body: JSON.stringify({ content, expected_revision: expectedRevision, set_firmware: setFirmware }), signal: options.signal,
+    }, 15_000, 'Project file save'),
+  deleteProjectFile: (projectId: string, path: string, options: HardwareRequestOptions = {}) =>
+    request<{ ok: boolean; project: HardwareProject }>(`/project/${encodeURIComponent(projectId)}/files/${projectFilePath(path)}`, {
+      method: 'DELETE', signal: options.signal,
+    }, 15_000, 'Project file delete'),
   scanFirmwareConfig: (projectId: string, options: HardwareRequestOptions = {}) =>
     request<FirmwareConfigScan>(`/project/${encodeURIComponent(projectId)}/firmware-config/scan`, {
       method: 'POST', body: '{}', signal: options.signal,

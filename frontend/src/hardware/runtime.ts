@@ -171,6 +171,7 @@ export class HardwareRuntime {
   private artifactId: string | null = null
   private artifact: RuntimeArtifact | null = null
   private serial = ''
+  private androidLine = ''
   private serialLink: unknown = null
   private timer: ReturnType<typeof setInterval> | null = null
   private disposed = false
@@ -738,6 +739,7 @@ export class HardwareRuntime {
     this.project = project
     this.stopReason = null
     this.serial = ''
+    this.androidLine = ''
     this.serialLink = null
     this.artifactId = artifact.id
     this.artifact = { ...artifact }
@@ -759,7 +761,26 @@ export class HardwareRuntime {
     activeRuntimes.add(this)
     const previousSerial = simulator.onSerialData
     const appendSerial = (text: string) => {
-      if (this.simulator === simulator && !this.disposed) this.serial = (this.serial + text).slice(-65536)
+      if (this.simulator !== simulator || this.disposed) return
+      let visible = ''
+      for (const char of text) {
+        if (char === '\n') {
+          const line = `${this.androidLine}\n`
+          this.androidLine = ''
+          const direction = line.match(/^\s*WUANDROID:(UP|DOWN|LEFT|RIGHT|OK)\s*$/)?.[1]
+          if (direction) void this.forwardAndroidInput(direction, simulator)
+          else visible += line
+          continue
+        }
+        this.androidLine += char
+        // A line that never terminates is ordinary serial output, not a
+        // control marker; flush it so the monitor cannot lose it.
+        if (this.androidLine.length > 64) {
+          visible += this.androidLine
+          this.androidLine = ''
+        }
+      }
+      if (visible) this.serial = (this.serial + visible).slice(-65536)
     }
     let frameParser: EspFrameParser | null = null
     let handshakeHelloIndex = -1
@@ -1065,6 +1086,25 @@ export class HardwareRuntime {
     const uart = this.simulator.getBusBinding().uart?.[0]
     if (!uart) throw new Error('UART input is not available.')
     for (const byte of new TextEncoder().encode(text)) uart.receive(byte)
+  }
+
+  /** Firmware joystick marker -> local Android appliance input bridge. */
+  private async forwardAndroidInput(direction: string, simulator: Simulator) {
+    try {
+      const response = await fetch('/api/android-bridge/input', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ direction }),
+      })
+      if (!response.ok) throw new Error((await response.text()).slice(0, 240))
+      this.appendAndroidStatus(`[android] ${direction} sent\n`, simulator)
+    } catch (error) {
+      this.appendAndroidStatus(`[android] ${direction} failed: ${error instanceof Error ? error.message : String(error)}\n`, simulator)
+    }
+  }
+
+  private appendAndroidStatus(text: string, simulator: Simulator) {
+    if (this.simulator === simulator && !this.disposed) this.serial = (this.serial + text).slice(-65536)
   }
 
   dispose() {

@@ -30,9 +30,10 @@ type DockTab = 'compiler' | 'serial' | 'plotter' | 'results' | 'tools'
 export type HardwareWorkspaceView = 'circuit' | 'schematic' | 'bench3d'
 export type ProjectSurface = 'hardware' | 'software'
 export type HardwareWorkspaceProps = {
-  fileListSlot?: ReactNode; fileViewerSlot?: ReactNode
+  fileListSlot?: ReactNode; fileViewerSlot?: ReactNode; filePanelHeaderSlot?: ReactNode
   compileSource?: { path: string; source: string } | null
-  onPersistCompileSource?: (source: string) => Promise<void>
+  viewerDirty?: boolean
+  onPersistCompileSource?: (path: string, source: string) => Promise<void>
   onProjectChange?: (project: HardwareProject | null) => void
   schematicSlot?: ReactNode; bench3dSlot?: ReactNode; oscilloscopeSlot?: ReactNode; analysisSlot?: ReactNode
   onRuntimeChange?: (runtime: HardwareRuntime | null) => void
@@ -167,7 +168,7 @@ function CatalogThumbnail({ type, name, thumbnail }: { type: string; name: strin
   return <span className="hw-catalog-art" aria-hidden="true">{!imageFailed ? <img src={preview} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span ref={host} className="hw-catalog-element"><Cpu size={22} /></span>}<span className="hw-thumbnail-name">{name}</span></span>
 }
 
-export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource, onPersistCompileSource, onProjectChange, schematicSlot, bench3dSlot, oscilloscopeSlot, analysisSlot, onRuntimeChange, onResultsChange, view, onViewChange, embedded = false, activeSurface = 'hardware', onSurfaceChange, softwareToggleVisible = false, renderSoftwareSurface }: HardwareWorkspaceProps) {
+export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeaderSlot, compileSource, viewerDirty = false, onPersistCompileSource, onProjectChange, schematicSlot, bench3dSlot, oscilloscopeSlot, analysisSlot, onRuntimeChange, onResultsChange, view, onViewChange, embedded = false, activeSurface = 'hardware', onSurfaceChange, softwareToggleVisible = false, renderSoftwareSurface }: HardwareWorkspaceProps) {
   const { projectId } = useParams<{ projectId: string }>()
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [loadError, setLoadError] = useState('')
@@ -495,23 +496,23 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
       }
     }
   }, [project, results])
-  const saveSource = async () => {
+  /** One save path for toolbar, dialog, compile and run. Always succeeds or throws. */
+  const saveFirmwareSource = async () => {
+    if (compileSource) {
+      if (!onPersistCompileSource) throw new Error('The open firmware file cannot be saved in this workspace.')
+      await onPersistCompileSource(compileSource.path, compileSource.source)
+      const current = projectRef.current
+      if (current) acceptProject(await hardwareApi.getProject(current.id), true)
+      return
+    }
     const current = projectRef.current
-    if (current && sourceRef.current !== current.firmware.source) {
-      const next = await hardwareApi.command<HardwareProject>(current, 'edit_firmware', { source: sourceRef.current, expected_revision: draftRevision.current ?? current.revision })
+    if (!current) throw new Error('Open a project first.')
+    if (sourceRef.current !== current.firmware.source) {
+      const next = await hardwareApi.command<HardwareProject>(current, 'edit_firmware', {
+        source: sourceRef.current, expected_revision: draftRevision.current ?? current.revision,
+      })
       acceptProject(next, true)
     }
-  }
-  // When the file viewer has firmware open, Compile uses that real file rather
-  // than the separate Sketch editor buffer.
-  const saveViewerSourceForCompile = async () => {
-    const current = projectRef.current
-    if (!current || !compileSource?.source || compileSource.source === current.firmware.source) return
-    const next = await hardwareApi.command<HardwareProject>(current, 'edit_firmware', {
-      source: compileSource.source,
-      expected_revision: current.revision,
-    })
-    acceptProject(next, true)
   }
   /** Apply sketch WiFi credentials, including any values just submitted in the config prompt. */
   const applyFirmwareWifiToSimulator = (
@@ -542,10 +543,13 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
 
   /** Compile with transient config values; nothing here writes them to the project. */
   const compileFirmware = async (configValues: Record<string, string> = {}) => {
-    if (compileSource?.source) await onPersistCompileSource?.(compileSource.source)
-    await saveViewerSourceForCompile()
-    await saveSource()
-    const value = await command('compile_firmware', Object.keys(configValues).length ? { config_values: configValues } : {}, true) as CompilerResult
+    await saveFirmwareSource()
+    const current = projectRef.current
+    const compileArgs: Record<string, unknown> = {
+      source_path: compileSource?.path ?? current?.firmware.filename ?? 'sketch.ino',
+    }
+    if (Object.keys(configValues).length) compileArgs.config_values = configValues
+    const value = await command('compile_firmware', compileArgs, true) as CompilerResult
     setCompiler(value)
     setDock('compiler')
     setConsoleOpen(true)
@@ -572,9 +576,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
   }
 
   const requestConfiguredCompile = async () => {
-    if (compileSource?.source) await onPersistCompileSource?.(compileSource.source)
-    await saveViewerSourceForCompile()
-    await saveSource()
+    await saveFirmwareSource()
     const fields = await scanConfigFields()
     if (!fields.length) {
       await compileFirmware({})
@@ -596,9 +598,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
         setNotice(`Running with local-only WiFi: ${bridge.message || 'the host bridge is unavailable.'}`)
       }
     }
-    if (compileSource?.source) await onPersistCompileSource?.(compileSource.source)
-    await saveViewerSourceForCompile()
-    await saveSource()
+    await saveFirmwareSource()
     const latest = projectRef.current
     if (!latest || !artifactIsCurrent(latest)) {
       if (!configValues) {
@@ -630,7 +630,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
     else await perform('Compiling firmware', () => compileFirmware(values))
   }
 
-  const dirty = !!project && source !== project.firmware.source
+  const dirty = viewerDirty || (!!project && !compileSource && source !== project.firmware.source)
   const canvasLocked = Boolean(simMode || results?.running)
   const mutationDisabled = !!busy || canvasLocked || dirty
   const selectedPart = project?.components.find(part => part.id === selected)
@@ -1202,7 +1202,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
           {activeView === 'circuit' && analysisSlot}
           {activeView === 'circuit' && <button className="hw-sketch-button" aria-haspopup="dialog" onClick={() => { setTab('circuit'); setSketchOpen(true) }}><Code2 size={15} /><span>Sketch</span>{dirty && <i className="hw-unsaved" />}</button>}
           {activeView === 'circuit' && <button className="hw-scope-button" aria-haspopup="dialog" onClick={() => { setTab('circuit'); setScopeOpen(true) }}><Waves size={15} /><span>Oscilloscope</span></button>}
-          <button aria-label="Save" disabled={!!busy || !!results?.running} onClick={() => void perform('Saving firmware', async () => { await saveSource(); setNotice('Firmware saved to the canonical project.') })}><Save size={15} /><span>Save</span>{dirty && <i className="hw-unsaved" />}</button>
+          <button aria-label="Save" disabled={!!busy || !!results?.running} onClick={() => void perform('Saving firmware', async () => { await saveFirmwareSource(); setNotice('Firmware saved to the canonical project.') })}><Save size={15} /><span>Save</span>{dirty && <i className="hw-unsaved" />}</button>
           <button aria-label="Undo last change" disabled={mutationDisabled || !project.history.length} onClick={() => void perform('Undoing', async () => { await command('undo', {}, true) })}><Undo2 size={15} /></button>
           <button disabled={!!busy || !!results?.running || project.board === 'unselected' || knownCatalog.find(item => catalogType(item) === project.board)?.compile === false} onClick={() => void perform('Checking firmware settings', requestConfiguredCompile)}><Wrench size={15} /><span>{busy === 'Compiling firmware' ? 'Compiling…' : 'Compile'}</span></button>
           {results?.running ? <button className="hw-stop" disabled={!!busy || (!remoteSimulation && connection !== 'Connected')} onClick={() => void perform('Stopping simulation', async () => { const value = await command('stop_simulation'); if (remoteSimulation && projectRef.current) setResults(remoteRuntimeResults(value, projectRef.current.board)) })}><Square size={14} fill="currentColor" /> Stop</button> : <button className="hw-primary" title={runBlocker || (remoteSimulation ? 'Run compiled firmware in remote QEMU' : 'Run compiled firmware in the browser emulator')} disabled={!!runBlocker} onClick={() => void perform('Starting simulation', () => startSimulation())}><Play size={14} fill="currentColor" /> Run</button>}
@@ -1520,18 +1520,18 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, compileSource,
 
           {activeView === 'circuit' && <div className="hw-floating-tools" aria-label="Canvas controls"><button aria-label="Pan canvas" aria-pressed={panMode} className={panMode ? 'hw-tool-active' : ''} onClick={() => setPanMode(v => !v)} title="Hand pan tool (or hold Space + drag)"><Hand size={14} /></button>{!canvasLocked && <button aria-label="Snap to grid" aria-pressed={snapToGrid} className={snapToGrid ? 'hw-tool-active' : ''} onClick={() => setSnapToGrid(v => !v)} title="Snap dragged parts to 10px grid (G, or hold Alt to bypass)"><Grid3x3 size={14} /></button>}<i /><button aria-label="Zoom out" onClick={() => setZoom(value => Math.max(.25, Math.round((value - .1) * 100) / 100))}><Minus size={15} /></button><button aria-label="Reset zoom" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button><button aria-label="Zoom in" onClick={() => setZoom(value => Math.min(2.5, Math.round((value + .1) * 100) / 100))}><Plus size={15} /></button><i /><button aria-label="Fit circuit" title="Fit circuit (F)" onClick={fitCanvas}><Maximize size={15} /></button><button aria-label="Reset canvas view" onClick={() => { setZoom(1); canvasViewport.current?.scrollTo({ left: 0, top: 0 }) }}><RefreshCw size={15} /></button>{interactiveParts.length > 0 && <><i /><button aria-pressed={Boolean(activeInputPart)} className={activeInputPart ? 'hw-inputs-btn-active' : ''} onClick={() => setActiveInputPartId(current => current ? null : interactiveParts[0].id)} title="Open live sensor & component input controls"><Sliders size={14} /><span>Inputs ({interactiveParts.length})</span></button></>}<button aria-pressed={simMode} className={simMode ? 'hw-sim-mode-active' : ''} onClick={() => setSimMode(value => !value)} title="Toggle simulation mode: locks component & wire editing so you can interact safely"><Play size={15} /><span>Sim mode</span></button><span className={results?.running ? 'hw-running' : ''}>{results?.running ? '● Running' : '○ Stopped'}</span></div>}
           </div>
-          <dialog ref={sketchDialog} className="hw-sketch-dialog" aria-label="Sketch firmware editor" onCancel={() => setSketchOpen(false)} onClose={() => setSketchOpen(false)}><section className="hw-firmware-panel"><div className="hw-panel-heading"><Code2 size={15} /> {project.firmware.filename}<span>{dirty ? 'Unsaved edits' : `Saved · r${project.firmware.revision}`}</span><button aria-label="Close Sketch" onClick={() => setSketchOpen(false)}><X size={16} /></button></div><div className="hw-code-editor"><div aria-hidden="true" className="hw-line-numbers">{source.split('\n').map((_, index) => <div key={index}>{index + 1}</div>)}</div><textarea aria-label="Firmware source" value={source} spellCheck={false} disabled={!!results?.running} onChange={event => { if (sourceRef.current === savedSource.current) draftRevision.current = projectRef.current?.revision ?? null; setSource(event.target.value); sourceRef.current = event.target.value }} onKeyDown={event => { if (event.key === 'Tab') { event.preventDefault(); const start = event.currentTarget.selectionStart; const end = event.currentTarget.selectionEnd; const next = source.slice(0, start) + '  ' + source.slice(end); if (sourceRef.current === savedSource.current) draftRevision.current = projectRef.current?.revision ?? null; setSource(next); sourceRef.current = next; const textarea = event.currentTarget; requestAnimationFrame(() => { textarea.setSelectionRange(start + 2, start + 2) }) } }} /></div><footer className="hw-sketch-footer"><span>Arduino C++ · Canonical server firmware</span><button aria-label="Save sketch" disabled={!!busy || !!results?.running} onClick={() => void perform('Saving firmware', async () => { await saveSource(); setSketchOpen(false); setTab('circuit'); setNotice('Firmware saved to the canonical project.') })}><Save size={14} /> Save sketch</button></footer></section></dialog>
+          <dialog ref={sketchDialog} className="hw-sketch-dialog" aria-label="Sketch firmware editor" onCancel={() => setSketchOpen(false)} onClose={() => setSketchOpen(false)}><section className="hw-firmware-panel"><div className="hw-panel-heading"><Code2 size={15} /> {project.firmware.filename}<span>{dirty ? 'Unsaved edits' : `Saved · r${project.firmware.revision}`}</span><button aria-label="Close Sketch" onClick={() => setSketchOpen(false)}><X size={16} /></button></div><div className="hw-code-editor"><div aria-hidden="true" className="hw-line-numbers">{source.split('\n').map((_, index) => <div key={index}>{index + 1}</div>)}</div><textarea aria-label="Firmware source" value={source} spellCheck={false} disabled={!!results?.running} onChange={event => { if (sourceRef.current === savedSource.current) draftRevision.current = projectRef.current?.revision ?? null; setSource(event.target.value); sourceRef.current = event.target.value }} onKeyDown={event => { if (event.key === 'Tab') { event.preventDefault(); const start = event.currentTarget.selectionStart; const end = event.currentTarget.selectionEnd; const next = source.slice(0, start) + '  ' + source.slice(end); if (sourceRef.current === savedSource.current) draftRevision.current = projectRef.current?.revision ?? null; setSource(next); sourceRef.current = next; const textarea = event.currentTarget; requestAnimationFrame(() => { textarea.setSelectionRange(start + 2, start + 2) }) } }} /></div><footer className="hw-sketch-footer"><span>Arduino C++ · Canonical server firmware</span><button aria-label="Save sketch" disabled={!!busy || !!results?.running} onClick={() => void perform('Saving firmware', async () => { await saveFirmwareSource(); setSketchOpen(false); setTab('circuit'); setNotice('Firmware saved to the canonical project.') })}><Save size={14} /> Save sketch</button></footer></section></dialog>
           <dialog ref={scopeDialog} className="hw-scope-dialog" aria-label="Oscilloscope" onCancel={() => setScopeOpen(false)} onClose={() => setScopeOpen(false)}><div className="hw-panel-heading"><Waves size={16} /> Oscilloscope<button aria-label="Close Oscilloscope" onClick={() => setScopeOpen(false)}><X size={16} /></button></div>{oscilloscopeSlot ?? <div className="hw-schematic-empty"><Waves size={30} /><h2>Runtime instruments</h2><p>The host application provides the oscilloscope instrument. Real GPIO snapshots are available in Results.</p></div>}</dialog>
           <section className="hw-dock" data-open={consoleOpen} style={{ '--hw-dock': `${layout.dock}px` } as CSSProperties}>{consoleOpen && <div className="hw-resizer hw-resizer-row" data-active={resizing === 'dock'} role="separator" aria-orientation="horizontal" aria-label="Resize console height" onPointerDown={startResize('dock')} />}<nav aria-label="Output panels">{(['compiler', 'serial', 'plotter', 'results', 'tools'] as const).map(value => <button key={value} aria-expanded={consoleOpen && dock === value} className={consoleOpen && dock === value ? 'active' : ''} onClick={() => { setDock(value); setConsoleOpen(true) }}>{value === 'serial' ? <Terminal size={13} /> : value === 'plotter' ? <Activity size={13} /> : value === 'compiler' ? <Wrench size={13} /> : value === 'results' ? <Zap size={13} /> : <Cpu size={13} />}{value === 'compiler' ? 'Compiler' : value === 'serial' ? 'Serial monitor' : value === 'plotter' ? 'Serial plotter' : value === 'results' ? 'Results' : 'Tools'}</button>)}<span className="hw-dock-status">{busy && <LoaderCircle size={12} className="hw-spin" />}{busy || compiler?.status?.replaceAll('_', ' ') || 'Not compiled'}</span><button className="hw-console-collapse" aria-label={consoleOpen ? 'Collapse console' : 'Expand console'} aria-expanded={consoleOpen} onClick={() => setConsoleOpen(!consoleOpen)}><ChevronDown size={14} /></button></nav>
             {consoleOpen && dock === 'compiler' && <div className="hw-dock-body"><div className="hw-output-actions"><button disabled={!!busy} onClick={() => void perform('Reading compiler errors', async () => { setCompiler(await command('read_compiler_errors') as CompilerResult) })}><RefreshCw size={12} /> Read diagnostics</button>{compiler?.artifact?.url && <a href={compiler.artifact.url} download>Download HEX</a>}</div><pre>{compiler ? [compiler.stdout, compiler.stderr, ...(compiler.errors ?? []).map(value => typeof value === 'string' ? value : JSON.stringify(value))].filter(Boolean).join('\n') || compiler.status : 'Ready when you are. Compile your sketch to create real Arduino firmware.\nCompilation does not start the simulator.'}</pre></div>}
             {consoleOpen && dock === 'serial' && <div className="hw-dock-body"><pre aria-label="Serial output">{results?.serial || 'No serial output yet. Your sketch must call Serial.begin() and Serial.print().'}</pre><form className="hw-serial-send" onSubmit={event => { event.preventDefault(); try { runtime?.sendSerial(serialInput + '\n'); setSerialInput('') } catch (error) { setError((error as Error).message) } }}><input aria-label="Serial input" value={serialInput} placeholder="Send to UART…" onChange={event => setSerialInput(event.target.value)} /><button disabled={!results?.running || !serialInput}>Send</button></form></div>}
             {consoleOpen && dock === 'plotter' && <div className="hw-dock-body"><SerialPlotter serial={results?.serial ?? ''} running={Boolean(results?.running)} onSendSerial={line => { try { runtime?.sendSerial(line + '\n') } catch (err) { setError((err as Error).message) } }} /></div>}
             {consoleOpen && dock === 'results' && <div className="hw-dock-body"><div className="hw-output-actions"><button disabled={!!busy || (!remoteSimulation && connection !== 'Connected')} onClick={() => void perform('Reading simulation results', async () => { const value = await command('read_simulation_results'); setResults(remoteSimulation && projectRef.current ? remoteRuntimeResults(value, projectRef.current.board) : value as RuntimeResults) })}><RefreshCw size={12} /> Read runtime</button><button onClick={() => void copyDiagnostics()} title="Copy the runtime's own event log for a bug report"><Copy size={12} /> Copy diagnostics</button><span>{remoteSimulation ? `Remote QEMU · ${results?.state ?? 'stopped'}` : `${results?.cycles.toLocaleString() ?? '0'} cycles · ${(results?.simulated_ms ?? 0).toFixed(1)} ms simulated`}</span></div><div className="hw-pin-results">{Object.entries(results?.pins ?? {}).map(([pin, value]) => <span key={pin} data-level={value.level === true ? 'high' : value.level === false ? 'low' : 'floating'}>{pin}<b>{value.level === null ? '—' : value.level ? 'HIGH' : 'LOW'}</b></span>)}</div><p className="hw-runtime-limit">{results?.limitations.join(' ') ?? 'Real Velxio board CPU / UART / GPIO. Runtime-specific peripheral support is reported after simulation starts. No analog-current measurements are claimed.'}</p>{results?.support_warnings?.map(warning => <p className="hw-runtime-limit" key={warning}>{warning}</p>)}</div>}
-            {consoleOpen && dock === 'tools' && <div className="hw-dock-body"><div className="hw-manual-tools"><button disabled={!!busy} onClick={() => void perform('Reading project', async () => { const value = await command('read_project'); setToolOutput(JSON.stringify(value, null, 2)) })}>Read project</button><button disabled={!!busy} onClick={() => void perform('Reading firmware', async () => { const value = await command('read_firmware') as Firmware; setToolOutput(JSON.stringify(value, null, 2)) })}>Read firmware</button><button disabled={!!busy || !!results?.running} onClick={() => void perform('Generating firmware', async () => { const current = projectRef.current!; const next = await hardwareApi.command<HardwareProject>(current, 'generate_firmware', { source: sourceRef.current, expected_revision: dirty ? draftRevision.current ?? current.revision : current.revision }); acceptProject(next, true); setNotice('Current editor source stored through generate_firmware.') })}>Generate from editor</button><button disabled={!!busy} onClick={() => void perform('Searching components', async () => { const value = await command('search_components', { query, limit: 50 }); setToolOutput(JSON.stringify(value, null, 2)) })}>Search catalog</button></div><form className="hw-calculator" onSubmit={event => { event.preventDefault(); void perform('Calculating', async () => { const value = await command('calculator', { expression }); setToolOutput(JSON.stringify(value, null, 2)) }) }}><input aria-label="Calculator expression" value={expression} onChange={event => setExpression(event.target.value)} placeholder="(5 - 2) / 0.02" /><button disabled={!!busy || !expression}>Calculate</button></form><pre aria-label="Tool result">{toolOutput || 'All manual tools use the same canonical backend service as the agent.'}</pre></div>}
+            {consoleOpen && dock === 'tools' && <div className="hw-dock-body"><div className="hw-manual-tools"><button disabled={!!busy} onClick={() => void perform('Reading project', async () => { const value = await command('read_project'); setToolOutput(JSON.stringify(value, null, 2)) })}>Read project</button><button disabled={!!busy} onClick={() => void perform('Reading firmware', async () => { const value = await command('read_firmware') as Firmware; setToolOutput(JSON.stringify(value, null, 2)) })}>Read firmware</button><button disabled={!!busy || !!results?.running} onClick={() => void perform('Generating firmware', async () => { await saveFirmwareSource(); const current = projectRef.current!; const next = await hardwareApi.command<HardwareProject>(current, 'generate_firmware', { source: compileSource?.source ?? current.firmware.source, expected_revision: current.revision }); acceptProject(next, true); setNotice('Current editor source stored through generate_firmware.') })}>Generate from editor</button><button disabled={!!busy} onClick={() => void perform('Searching components', async () => { const value = await command('search_components', { query, limit: 50 }); setToolOutput(JSON.stringify(value, null, 2)) })}>Search catalog</button></div><form className="hw-calculator" onSubmit={event => { event.preventDefault(); void perform('Calculating', async () => { const value = await command('calculator', { expression }); setToolOutput(JSON.stringify(value, null, 2)) }) }}><input aria-label="Calculator expression" value={expression} onChange={event => setExpression(event.target.value)} placeholder="(5 - 2) / 0.02" /><button disabled={!!busy || !expression}>Calculate</button></form><pre aria-label="Tool result">{toolOutput || 'All manual tools use the same canonical backend service as the agent.'}</pre></div>}
           </section>
         </section>
         <aside className="hw-file-panel" hidden={!embedded && !layout.filesOpen}>
-          <div className="hw-panel-heading"><FolderOpen size={15} /> File viewer <button type="button" aria-label="Close file viewer" title="Close file viewer" onClick={() => setLayout(previous => ({ ...previous, filesOpen: false }))}><X size={12} /></button></div>
+          <div className="hw-panel-heading">{filePanelHeaderSlot ?? <><FolderOpen size={15} /> File viewer</>}<button type="button" aria-label="Close file viewer" title="Close file viewer" onClick={() => setLayout(previous => ({ ...previous, filesOpen: false }))}><X size={12} /></button></div>
           <div className="hw-file-panel-body">{fileViewerSlot}</div>
         </aside>
       </div>
