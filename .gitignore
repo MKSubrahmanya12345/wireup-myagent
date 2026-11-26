@@ -1,0 +1,59 @@
+# ── Dependencies ──────────────────────────────────────────────────────────────
+node_modules/
+**/node_modules/
+
+# ── Build output ──────────────────────────────────────────────────────────────
+dist/
+**/dist/
+build/
+**/build/
+*.tsbuildinfo
+*.tsbuildinfo.*
+
+# ── Environment / secrets ────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# ── Logs, caches, Python artifacts ───────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.cache/
+.vite/
+coverage/
+.nyc_output/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ── Local runtime data / databases ───────────────────────────────────────────
+backend/data/
+backend/builds/
+backend/.wireup-workspace/
+*.db
+*.sqlite
+*.sqlite3
+*.local
+
+# ── Vendored binary downloads / build artifacts (not source) ────────────────
+vendor/qemu/qemu/bin/
+vendor/qemu/*.tar.xz
+vendor/qemu/arduino-data/
+vendor/qemu/arduino-downloads/
+
+# ── Editors & OS ─────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

@@ -1,0 +1,22 @@
+# Vite / TypeScript build artifacts
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+.vite/
+
+# Local env overrides
+.env
+.env.*
+!.env.example
+
+# Python bridge helpers
+__pycache__/
+*.py[cod]
+
+# Logs, editor and OS files
+*.log
+*.local
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,71 @@
+# wireup-mcp
+
+Clean 2D hardware-sim runtime. It does **not** import or launch the old `../wireup` checkout.
+
+## Layout
+
+- `frontend/` — minimal React/Vite 2D simulator (project picker + circuit workspace + serial plotter)
+- `frontend/public/` — only the static assets the 2D runtime fetches: `boards/`, `component-svgs/`, `component-previews/`, `esp-emulator/`, `firmware/`, `bus-chips/`, `fonts/`, `components-metadata.json`
+- `vendor/velxio/` — pinned simulator/parts sources restored from git `HEAD`
+- `backend/` — reserved for the next slice (MCP bridge / runtime services)
+- `opencode.jsonc` — V2 config: the only WireUp MCP server trusted from this directory
+
+## Run
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite proxies `/api` and runtime WebSockets to `http://127.0.0.1:8000`. That live backend
+owns projects, compilation and simulation; this frontend is only the 2D surface.
+
+Project files are shown in two places: a compact picker docked under the catalog, and a
+full viewer beside the simulator. Both read real files from `~/Desktop/wireup-projects`
+(or `WIREUP_PROJECTS_DIR`) through a dev-only Vite middleware. The catalog/files split is
+resizable with its horizontal divider, and the simulator/file-viewer split is resizable
+with the vertical divider. Drag freely — there is no snap-to-close; use the close/reopen
+buttons to remove or restore panels. Layout is persisted in `localStorage`. The viewer uses
+VSCode-dark syntax colors and line numbers for Arduino/C++, Markdown, JSON, TypeScript,
+YAML, CSS and shell files. The viewer is an inline editor: type directly in the file and
+press **Ctrl+S** (or Cmd+S) to write it back to disk. Unsaved changes are marked in the
+header and are included by Compile. When an Arduino/C++ file is open in the viewer, the
+site's **Compile** button saves that exact buffer to the canonical backend firmware before
+compiling, so running the compiled artifact uses the real file you were editing.
+
+## Real ESP Wi-Fi in simulation (Linux only)
+
+WireUp handles the network setup itself. Press **Run**: the site reads the
+sketch's `WIFI_SSID` / `WIFI_PASSWORD`, applies them to the simulated AP, starts
+a local TAP/NAT bridge, saves and compiles stale firmware, then boots the
+emulator. No manual daemon command, checkbox, bridge-status check or separate
+Compile step is required.
+
+The automatic bridge uses `unshare --user --map-root-user --net` plus
+`slirp4netns` to attach `tap-wireup` in an unprivileged user/network namespace.
+The guest gets `10.13.37.15` from WireUp's DHCP reply; slirp4netns performs real
+host NAT, DNS and TCP/TLS relay. Vite owns the host-visible WebSocket at
+`/esp-wifi-bridge` (outside the backend `/api` proxy), starts it through
+`/api/esp-wifi-bridge/start`, and reports state through
+`/api/esp-wifi-bridge/status`. No DHCP, DNS or HTTP
+response is fabricated — the guest firmware talks to the real endpoints.
+
+Requirements: Python 3, `/dev/net/tun`, `unshare` and `slirp4netns`. No sudo is
+needed. Override defaults with `ESP_WIFI_BRIDGE_TAP`, `ESP_WIFI_BRIDGE_NET`,
+`ESP_WIFI_BRIDGE_GATEWAY`, `ESP_WIFI_BRIDGE_DNS` and `ESP_WIFI_BRIDGE_GUEST`.
+The older privileged daemon (`scripts/esp-wifi-bridge.py`, TCP port 8787) is
+still detected automatically if you already run it.
+
+## MCP
+
+`opencode.jsonc` registers `wireup` as a remote Streamable HTTP server at
+`http://127.0.0.1:8000/api/mcp/http` with `oauth: false`. Loopback connections are
+allowed without a token; the tool catalog is discovered from the site (51 tools at
+last check). No `wireup-agent` / Electron studio MCP is configured here.
+
+For a hosted backend, export `WIREUP_MCP_TOKEN` and add this header to the server:
+
+```jsonc
+"headers": { "Authorization": "Bearer {env:WIREUP_MCP_TOKEN}" }
+```

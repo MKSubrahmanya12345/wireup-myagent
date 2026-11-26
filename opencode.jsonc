@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "This directory is the clean WireUp 2D-sim runtime. Edit files here with native tools.",
+    "Use wireup_* MCP tools ONLY for board, components, wiring, firmware, compilation, simulation, serial output and verification against the live WireUp backend.",
+    "Do not use the old ../wireup checkout or its electron/studio MCP server; this project's MCP config is the only one to trust."
+  ],
+  "mcp": {
+    "timeout": {
+      "startup": 45000,
+      "catalog": 30000,
+      "execution": 600000
+    },
+    "servers": {
+      "wireup": {
+        "type": "remote",
+        "url": "http://127.0.0.1:8000/api/mcp/http",
+        "oauth": false,
+        "codemode": false,
+        "timeout": {
+          "startup": 45000,
+          "catalog": 30000,
+          "execution": 600000
+        }
+      }
+    }
+  }
+}
