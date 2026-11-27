@@ -310,11 +310,11 @@ function serveEspWifiBridge(): Plugin {
 }
 
 /**
- * Dev-only bridge from the ESP32 joystick channel to the local Android
+ * Dev-only bridge from the ESP32 hardware buttons to the local Android
  * appliance. Firmware prints `WUANDROID:<DIRECTION>` on UART; the browser
  * runtime posts it here, and this plugin translates it into ADB input on the
- * already-installed Play Store game. The appliance token is read from its
- * private on-disk secret and is never sent to the browser or stored in a
+ * already-installed Play Store Snake game. The appliance token is read from
+ * its private on-disk secret and is never sent to the browser or stored in a
  * WireUp project.
  */
 function serveAndroidSnakeBridge(): Plugin {
@@ -327,6 +327,9 @@ function serveAndroidSnakeBridge(): Plugin {
   // Kept outside /api so the Vite dev proxy does not claim the WS upgrade.
   const sessionPath = '/android-bridge/session'
   const directions = new Set(['UP', 'DOWN', 'LEFT', 'RIGHT', 'OK'])
+  // The game draws its pause overlay on a canvas, so it is invisible to the
+  // accessibility tree. Track the toggle here to make OK a real toggle.
+  let gamePaused = false
   // The appliance derives TURN URLs from the Host header of the signaling
   // request. The browser reaches the published TURN port on localhost, so
   // rewrite only the URLs in the signaling reply; credentials stay untouched.
@@ -445,12 +448,36 @@ function serveAndroidSnakeBridge(): Plugin {
     body: JSON.stringify({ command, timeout: 30 }),
   })
 
-  const uiText = async () => {
+  const uiNodes = async () => {
     const data = await appliance('/ui?format=compact') as { nodes?: Array<Record<string, unknown>> }
-    return (data.nodes ?? [])
-      .flatMap(node => [node.text, node.desc, node.class])
-      .filter(value => typeof value === 'string')
-      .join('\n')
+    return data.nodes ?? []
+  }
+
+  const uiText = async () => (await uiNodes())
+    .flatMap(node => [node.text, node.desc, node.class])
+    .filter(value => typeof value === 'string')
+    .join('\n')
+
+  const foregroundPackage = async () => {
+    try {
+      const result = await shell('dumpsys window | grep mCurrentFocus') as { stdout?: string }
+      return /(?:com\.[\w.]+|[\w.]+)\/[\w.]/.exec(result.stdout ?? '')?.[0]?.split('/')[0] ?? ''
+    } catch {
+      return ''
+    }
+  }
+
+  /**
+   * Snaky opens a Play Core acquisition screen on cold start in this emulator.
+   * It sits above the game indefinitely and would swallow every swipe, so send
+   * Back until the game is focused again.
+   */
+  const dismissPlayCoreOverlay = async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if ((await foregroundPackage()) !== 'com.android.vending') return
+      await shell('input keyevent 4')
+      await delay(250)
+    }
   }
 
   const tap = async (cfg: BridgeConfig, key: string) => {
@@ -459,22 +486,80 @@ function serveAndroidSnakeBridge(): Plugin {
     await shell(`input tap ${Math.round(point[0])} ${Math.round(point[1])}`)
   }
 
-  const launchAndRead = async (cfg: BridgeConfig) => {
-    await appliance(`/apps/${encodeURIComponent(cfg.package)}/launch`, { method: 'POST' })
-    await delay(350)
+  /**
+   * Prefer the live accessibility bounds: Snaky moves its RESUME button
+   * between the pause menu and the cold-start resume dialog.
+   */
+  const tapLabel = async (cfg: BridgeConfig, labels: string[], fallbackKey: string) => {
+    const wanted = new Set(labels.map(label => label.toUpperCase()))
+    for (const node of await uiNodes()) {
+      const center = node.center
+      if (!Array.isArray(center) || center.length !== 2 || center.some(value => !Number.isFinite(Number(value)))) continue
+      const values = [node.text, node.desc].filter((value): value is string => typeof value === 'string')
+      if (!values.some(value => wanted.has(value.trim().toUpperCase()))) continue
+      await shell(`input tap ${Math.round(Number(center[0]))} ${Math.round(Number(center[1]))}`)
+      return
+    }
+    await tap(cfg, fallbackKey)
+  }
+
+  /** Bring the game forward only when it is not already focused. */
+  const ensureGameRunning = async (cfg: BridgeConfig) => {
+    if ((await foregroundPackage()) !== cfg.package) {
+      await appliance(`/apps/${encodeURIComponent(cfg.package)}/launch`, { method: 'POST' })
+      await delay(450)
+    }
+    await dismissPlayCoreOverlay()
+    const text = await uiText()
+    if (/PLAY AGAIN/i.test(text)) {
+      await tapLabel(cfg, ['PLAY AGAIN'], 'playAgain')
+      gamePaused = false
+    } else if (/RESUME GAME\?/i.test(text) || (/RESUME/i.test(text) && /START NEW/i.test(text))) {
+      // A relaunch of a game already in progress shows the resume dialog.
+      await tapLabel(cfg, ['RESUME'], 'resume')
+      gamePaused = false
+    } else if (/INFINITY/i.test(text) && /CLASSIC/i.test(text)) {
+      await tap(cfg, 'start')
+      gamePaused = false
+    } else if (gamePaused) {
+      await tapLabel(cfg, ['RESUME'], 'resume')
+      gamePaused = false
+    }
+    await delay(150)
+    await dismissPlayCoreOverlay()
     return uiText()
   }
 
-  const ensureGameRunning = async (cfg: BridgeConfig) => {
-    const text = await launchAndRead(cfg)
-    if (/PLAY AGAIN/i.test(text)) {
-      await tap(cfg, 'playAgain')
-    } else if (/RESUME/i.test(text)) {
-      await tap(cfg, 'resume')
-    } else if (/INFINITY/i.test(text) && /CLASSIC/i.test(text)) {
-      await tap(cfg, 'start')
+  /** OK is a toggle, never a side effect of a direction. */
+  const toggleGame = async (cfg: BridgeConfig) => {
+    if ((await foregroundPackage()) !== cfg.package) {
+      await ensureGameRunning(cfg)
+      return 'start'
     }
-    return uiText()
+    const text = await uiText()
+    if (/PLAY AGAIN/i.test(text)) {
+      await tapLabel(cfg, ['PLAY AGAIN'], 'playAgain')
+      gamePaused = false
+      return 'restart'
+    }
+    if (/RESUME GAME\?/i.test(text) || (/RESUME/i.test(text) && /START NEW/i.test(text))) {
+      await tapLabel(cfg, ['RESUME'], 'resume')
+      gamePaused = false
+      return 'resume'
+    }
+    if (/^\s*RESUME\b/im.test(text) && !/SCORE/i.test(text)) {
+      await tapLabel(cfg, ['RESUME'], 'resume')
+      gamePaused = false
+      return 'resume'
+    }
+    if (gamePaused) {
+      await tapLabel(cfg, ['RESUME'], 'resume')
+      gamePaused = false
+      return 'resume'
+    }
+    await tap(cfg, 'pause')
+    gamePaused = true
+    return 'pause'
   }
 
   const readBody = (req: IncomingMessage) => new Promise<string>((resolve, reject) => {
@@ -579,15 +664,16 @@ function serveAndroidSnakeBridge(): Plugin {
             return res.end(png)
           }
 
-          const cfg = config()
           const state = await waitForAndroid()
           if (url === statusPath) {
+            const cfg = config()
             return sendJson(res, {
               appliance: state.state ?? 'unknown',
               boot_completed: Boolean(state.boot_completed),
               name: cfg.name ?? cfg.package,
               package: cfg.package,
               controlMode: 'swipes',
+              paused: gamePaused,
               ready: true,
             })
           }
@@ -602,22 +688,10 @@ function serveAndroidSnakeBridge(): Plugin {
             return sendJson(res, { error: 'direction must be UP, DOWN, LEFT, RIGHT or OK' }, 400)
           }
 
+          const cfg = config()
           let action = 'swipe'
           if (direction === 'OK') {
-            const text = await launchAndRead(cfg)
-            if (/PLAY AGAIN/i.test(text)) {
-              await tap(cfg, 'playAgain')
-              action = 'restart'
-            } else if (/RESUME/i.test(text)) {
-              await tap(cfg, 'resume')
-              action = 'resume'
-            } else if (/INFINITY/i.test(text) && /CLASSIC/i.test(text)) {
-              await tap(cfg, 'start')
-              action = 'start'
-            } else {
-              await tap(cfg, 'pause')
-              action = 'pause'
-            }
+            action = await toggleGame(cfg)
           } else {
             await ensureGameRunning(cfg)
             const [sx, sy] = cfg.swipe.start
@@ -631,7 +705,7 @@ function serveAndroidSnakeBridge(): Plugin {
             const [tx, ty] = targets[direction]
             await shell(`input swipe ${Math.round(sx)} ${Math.round(sy)} ${Math.round(tx)} ${Math.round(ty)} ${Math.round(cfg.swipe.durationMs)}`)
           }
-          return sendJson(res, { ok: true, direction, action, package: cfg.package })
+          return sendJson(res, { ok: true, direction, action, paused: gamePaused, package: cfg.package })
         } catch (error) {
           return sendJson(res, { error: error instanceof Error ? error.message : String(error) }, 500)
         }

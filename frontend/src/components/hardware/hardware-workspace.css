@@ -246,3 +246,7 @@
 .hw-firmware-config footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;margin-top:14px;padding-top:12px;border-top:1px solid #394455}
 .hw-firmware-config footer .hw-config-compile{border-color:#3a72bd;background:#3a72bd;color:#fff}
 .hw-firmware-config p[role=alert]{color:#ffb4bc}
+.hw-dock-body.hw-simple-terminal{padding:0;overflow:hidden;background:#000}
+.hw-simple-terminal[data-active=false]{display:none}
+.hw-simple-terminal .xterm{height:100%;padding:4px 8px}
+.hw-simple-terminal .xterm-viewport{overflow-y:auto}

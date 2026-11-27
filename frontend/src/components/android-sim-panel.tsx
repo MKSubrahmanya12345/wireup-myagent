@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Smartphone } from 'lucide-react'
+import { Keyboard, Smartphone } from 'lucide-react'
+import { attachButtons, DisplayInput, type Frame } from './android-input'
 
 const STATUS_INTERVAL = 5000
 const PING_INTERVAL = 10000
@@ -30,23 +31,40 @@ type SessionMessage = {
   iceServers?: RTCIceServer[]
   iceTransportPolicy?: string
   data?: SignalData
+  device?: Frame
 }
 
-/** Passive Android appliance view; game input comes from the ESP32 joystick UART channel. */
+type StreamState = 'connecting' | 'starting' | 'negotiating' | 'live' | 'retrying'
+
+const delay = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms))
+
+/** Interactive Android appliance view; input comes from the mouse, keyboard and ESP32 joystick bridge. */
 export function AndroidSimPanel() {
   const [status, setStatus] = useState<BridgeStatus | null>(null)
   const [statusError, setStatusError] = useState('')
   const [streamError, setStreamError] = useState('')
-  const [streamState, setStreamState] = useState<'connecting' | 'starting' | 'negotiating' | 'live' | 'retrying'>('connecting')
+  const [streamState, setStreamState] = useState<StreamState>('connecting')
+  const [capture, setCapture] = useState(false)
   const mounted = useRef(true)
   const closing = useRef(false)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const screenRef = useRef<HTMLDivElement>(null)
+  const sinkRef = useRef<HTMLTextAreaElement>(null)
+  const buttonsRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<DisplayInput | null>(null)
   const socketRef = useRef<WebSocket | null>(null)
   const peerRef = useRef<RTCPeerConnection | null>(null)
   const queueRef = useRef<Promise<void>>(Promise.resolve())
   const candidatesRef = useRef<RTCIceCandidateInit[]>([])
   const retryRef = useRef<number | undefined>(undefined)
   const pingRef = useRef<number | undefined>(undefined)
+  const deviceRef = useRef<Frame>({ width: 1080, height: 1920 })
+  const streamStateRef = useRef<StreamState>('connecting')
+
+  const updateStreamState = useCallback((value: StreamState) => {
+    streamStateRef.current = value
+    setStreamState(value)
+  }, [])
 
   const loadStatus = useCallback(async () => {
     try {
@@ -82,18 +100,18 @@ export function AndroidSimPanel() {
 
   const startStream = useCallback(() => {
     if (!mounted.current || closing.current) return
-    setStreamState('starting')
+    updateStreamState('starting')
     setStreamError('')
     send({ type: 'stream', action: 'start' })
-  }, [send])
+  }, [send, updateStreamState])
 
   const scheduleStart = useCallback((reason = '') => {
     if (!mounted.current || closing.current) return
     if (/not_running|android is not running/i.test(reason)) void loadStatus()
     window.clearTimeout(retryRef.current)
-    setStreamState('retrying')
+    updateStreamState('retrying')
     retryRef.current = window.setTimeout(startStream, RETRY_INTERVAL)
-  }, [loadStatus, startStream])
+  }, [loadStatus, startStream, updateStreamState])
 
   const createPeer = useCallback((config: { iceServers?: RTCIceServer[]; iceTransportPolicy?: string }) => {
     closePeer()
@@ -104,7 +122,6 @@ export function AndroidSimPanel() {
     peerRef.current = peer
     peer.addEventListener('track', ({ track, receiver }) => {
       if (peerRef.current !== peer || track.kind !== 'video') return
-      // Show frames as they arrive; no extra jitter buffer.
       const lowLatency = receiver as unknown as { jitterBufferTarget?: number; playoutDelayHint?: number }
       if ('jitterBufferTarget' in lowLatency) lowLatency.jitterBufferTarget = 0
       else if ('playoutDelayHint' in lowLatency) lowLatency.playoutDelayHint = 0
@@ -112,7 +129,7 @@ export function AndroidSimPanel() {
         videoRef.current.srcObject = new MediaStream([track])
         void videoRef.current.play().catch(() => {})
       }
-      setStreamState('live')
+      updateStreamState('live')
       setStreamError('')
     })
     peer.addEventListener('icecandidate', ({ candidate }) => {
@@ -132,7 +149,7 @@ export function AndroidSimPanel() {
     peer.addEventListener('connectionstatechange', () => {
       if (peer.connectionState === 'failed') failed()
     })
-  }, [closePeer, signal, scheduleStart])
+  }, [closePeer, scheduleStart, signal, updateStreamState])
 
   const applySignal = useCallback((data: SignalData) => {
     const peer = peerRef.current
@@ -158,6 +175,65 @@ export function AndroidSimPanel() {
       }
     }).catch(() => {})
   }, [signal])
+
+  // Local mouse/touch/keyboard input on the video surface.
+  useEffect(() => {
+    const screen = screenRef.current
+    const sink = sinkRef.current
+    const toolbar = buttonsRef.current
+    if (!screen || !sink || !toolbar) return
+    const input = new DisplayInput({
+      screen,
+      sink,
+      geometry: () => {
+        const video = videoRef.current
+        const rect = (video ?? screen).getBoundingClientRect()
+        return {
+          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+          frame: {
+            width: video?.videoWidth || deviceRef.current.width,
+            height: video?.videoHeight || deviceRef.current.height,
+          },
+          device: deviceRef.current,
+        }
+      },
+      send: message => send(message),
+      enabled: () => streamStateRef.current === 'live' && socketRef.current?.readyState === WebSocket.OPEN,
+      onCapture: on => setCapture(on),
+    })
+    inputRef.current = input
+    const buttons = attachButtons(toolbar, {
+      send: message => send(message),
+      enabled: () => streamStateRef.current === 'live' && socketRef.current?.readyState === WebSocket.OPEN,
+    })
+    return () => {
+      input.destroy()
+      buttons.destroy()
+      inputRef.current = null
+    }
+  }, [send])
+
+  const pullShade = useCallback(async (expand: boolean) => {
+    const { width, height } = deviceRef.current
+    const x = Math.round(width / 2)
+    const swipe = async (startY: number, endY: number) => {
+      if (!send({ type: 'touch', touches: [{ id: 'shade', x, y: startY, pressure: 1 }] })) return false
+      const steps = 10
+      for (let step = 1; step <= steps; step++) {
+        const y = Math.round(startY + ((endY - startY) * step) / steps)
+        send({ type: 'touch', touches: [{ id: 'shade', x, y, pressure: 1 }] })
+        await delay(35)
+      }
+      await delay(120)
+      send({ type: 'touch', touches: [{ id: 'shade', x, y: endY, pressure: 0 }] })
+      return true
+    }
+    if (!(await swipe(0, Math.round(height * 0.42)))) return
+    if (expand) {
+      await delay(350)
+      await swipe(Math.round(height * 0.08), Math.round(height * 0.68))
+    }
+  }, [send])
 
   useEffect(() => {
     mounted.current = true
@@ -186,6 +262,10 @@ export function AndroidSimPanel() {
         } catch {
           return
         }
+        if (message.type === 'hello') {
+          if (message.device?.width && message.device?.height) deviceRef.current = message.device
+          return
+        }
         if (message.type === 'status') {
           setStatus(previous => ({
             appliance: message.state ?? previous?.appliance ?? 'unknown',
@@ -193,15 +273,17 @@ export function AndroidSimPanel() {
             name: previous?.name ?? 'Android sim',
             package: previous?.package ?? '',
             controlMode: previous?.controlMode ?? 'swipes',
-            ready: (message.state === 'running' && Boolean(message.boot_completed)) || Boolean(previous?.ready),
+            ready: message.state
+              ? (message.state === 'running' && Boolean(message.boot_completed))
+              : Boolean(previous?.ready),
           }))
           return
         }
         if (message.type === 'stream') {
-          if (message.state === 'starting') setStreamState('starting')
+          if (message.state === 'starting') updateStreamState('starting')
           else if (message.state === 'configured') {
             createPeer({ iceServers: message.iceServers, iceTransportPolicy: message.iceTransportPolicy })
-            setStreamState('negotiating')
+            updateStreamState('negotiating')
           } else if (message.state === 'ended') {
             closePeer()
             const reason = message.reason || 'Android stream ended.'
@@ -217,7 +299,8 @@ export function AndroidSimPanel() {
         window.clearInterval(pingRef.current)
         socketRef.current = null
         closePeer()
-        setStreamState('retrying')
+        inputRef.current?.releaseAll()
+        updateStreamState('retrying')
         setStreamError('Android signaling disconnected. Reconnecting…')
         retryRef.current = window.setTimeout(connect, RETRY_INTERVAL)
       })
@@ -245,7 +328,7 @@ export function AndroidSimPanel() {
       socketRef.current = null
       closePeer()
     }
-  }, [applySignal, closePeer, createPeer, loadStatus, scheduleStart, send, startStream])
+  }, [applySignal, closePeer, createPeer, loadStatus, scheduleStart, send, startStream, updateStreamState])
 
   const ready = Boolean(status?.ready && status.appliance === 'running' && status.boot_completed)
   const error = statusError || streamError
@@ -263,7 +346,7 @@ export function AndroidSimPanel() {
 
       {error && <p role="alert" className="mx-3 mt-2 rounded border border-[#5b3333] bg-[#2a191b] px-2 py-1.5 text-[9px] leading-relaxed text-[#f0a9a9]">{error}</p>}
 
-      <div className="relative flex min-h-0 flex-1 items-center justify-center bg-[#0d0e10] p-3">
+      <div ref={screenRef} className="relative flex min-h-0 flex-1 touch-none select-none items-center justify-center bg-[#0d0e10] p-3">
         <video
           ref={videoRef}
           aria-label="Android appliance live screen"
@@ -280,10 +363,40 @@ export function AndroidSimPanel() {
             <span className="text-[9px]">state: {streamState}</span>
           </div>
         )}
+        <textarea
+          ref={sinkRef}
+          aria-label="Android keyboard input"
+          tabIndex={0}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          className="absolute left-[-9999px] top-0 h-px w-px opacity-0"
+        />
+      </div>
+
+      <div ref={buttonsRef} className="flex flex-wrap items-center gap-1 border-t border-[#28292e] bg-[#151619] px-2 py-1.5">
+        <button type="button" data-button="BACK" title="Android Back" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Back</button>
+        <button type="button" data-button="HOME" title="Android Home" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Home</button>
+        <button type="button" data-button="APP_SWITCH" title="Recent apps" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Recents</button>
+        <button type="button" data-button="POWER" title="Hold for power menu" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Power</button>
+        <button type="button" data-button="VOLUME_DOWN" title="Volume down" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Vol−</button>
+        <button type="button" data-button="VOLUME_UP" title="Volume up" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Vol+</button>
+        <button type="button" onClick={() => { void pullShade(false) }} title="Pull down the notification shade" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Shade</button>
+        <button type="button" onClick={() => { void pullShade(true) }} title="Expand quick settings" className="rounded border border-[#34373e] bg-[#202227] px-2 py-1 text-[9px] hover:bg-[#2b2e35]">Quick</button>
+        <button
+          type="button"
+          onClick={() => { inputRef.current?.setCapture(!capture) }}
+          title="Toggle keyboard capture (Ctrl+Alt+K exits)"
+          className={`ml-auto flex items-center gap-1 rounded border px-2 py-1 text-[9px] ${capture ? 'border-[#4a78c4] bg-[#26374d] text-[#d9e8fa]' : 'border-[#34373e] bg-[#202227] hover:bg-[#2b2e35]'}`}
+        >
+          <Keyboard size={11} /> {capture ? 'Keys on' : 'Keys off'}
+        </button>
       </div>
 
       <div className="border-t border-[#28292e] px-3 py-2 text-[9px] leading-relaxed text-[#8f929a]">
-        Controlled by the ESP32 joystick · UART → phone bridge
+        Drag/click the screen to use Android · right-click is Back · pull the shade above
+        <br />
+        ESP32 short clicks drive Snake via WiFi → bridge; hold OK to switch tabs
         {status?.controlMode ? ` · phone mode: ${status.controlMode}` : ''}
       </div>
     </div>

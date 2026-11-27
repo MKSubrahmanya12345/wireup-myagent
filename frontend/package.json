@@ -14,6 +14,8 @@
     "@tailwindcss/vite": "^4.3.3",
     "@types/prismjs": "^1.26.6",
     "@wokwi/elements": "1.9.2",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "avr8js": "^0.21.1",
     "axios": "^1.20.0",
     "esptool-js": "^0.7.0",
