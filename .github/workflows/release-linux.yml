@@ -1,0 +1,74 @@
+name: Release Linux installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  WIREUP_ARDUINO_VERSION: '1.6.0'
+  WIREUP_OPENCODE_VERSION: '2.2.3'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix frontend ci
+
+      - name: Fetch arduino-cli (Linux x64)
+        run: |
+          mkdir -p /tmp/arduino-cli
+          curl -fL --retry 3 "https://github.com/arduino/arduino-cli/releases/download/v${WIREUP_ARDUINO_VERSION}/arduino-cli_${WIREUP_ARDUINO_VERSION}_Linux_64bit.tar.gz" -o /tmp/arduino-cli.tar.gz
+          tar -xzf /tmp/arduino-cli.tar.gz -C /tmp/arduino-cli
+          echo "WIREUP_ARDUINO_CLI=/tmp/arduino-cli/arduino-cli" >> "$GITHUB_ENV"
+
+      - name: Fetch opencode (Linux x64)
+        run: |
+          mkdir -p /tmp/opencode
+          curl -fL --retry 3 "https://github.com/anomalyco/opencode/releases/download/v${WIREUP_OPENCODE_VERSION}/opencode-linux-x64.tar.gz" -o /tmp/opencode.tar.gz
+          tar -xzf /tmp/opencode.tar.gz -C /tmp/opencode
+          OPENCODE_BIN="$(find /tmp/opencode -type f -name opencode -print -quit)"
+          test -n "$OPENCODE_BIN" || { echo "opencode binary not found"; exit 1; }
+          echo "WIREUP_OPENCODE=$OPENCODE_BIN" >> "$GITHUB_ENV"
+
+      # The backend is in-repo (backend/), so the build script uses the
+      # checkout itself as the backend source by default.
+      - name: Build Linux installer tarball
+        run: bash scripts/build-installer-tarball.sh
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wireup-linux-installer
+          path: release/installer/wireup-linux-mint-installer.tar.gz
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}-linux', github.ref_name) || format('linux-installer-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('{0} (Linux)', github.ref_name) || format('Linux installer {0}', github.run_number) }}
+          files: release/installer/wireup-linux-mint-installer.tar.gz
+          generate_release_notes: true

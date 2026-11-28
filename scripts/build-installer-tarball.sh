@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BACKEND_SRC="${WIREUP_BACKEND_SRC:-$ROOT/../wireup}"
+# The backend now lives in this repo (backend/), so the default source is the
+# repo root itself. WIREUP_BACKEND_SRC can still point at an external checkout.
+BACKEND_SRC="${WIREUP_BACKEND_SRC:-$ROOT}"
 OUT="${WIREUP_INSTALLER_OUT:-$ROOT/release/installer}"
 WORK="$OUT/stage"
 ARCHIVE="$OUT/wireup-linux-mint-installer.tar.gz"
@@ -61,7 +63,10 @@ cp -a "$BACKEND_SRC/backend/wireup" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/catalog" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/templates" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/migrations" "$WORK/payload/python/backend/"
-cp -a "$BACKEND_SRC/frontend/public/example-thumbnails" "$WORK/payload/python/frontend/public/"
+# Optional: sample-project thumbnails (backend tolerates their absence).
+if [[ -d "$BACKEND_SRC/frontend/public/example-thumbnails" ]]; then
+  cp -a "$BACKEND_SRC/frontend/public/example-thumbnails" "$WORK/payload/python/frontend/public/"
+fi
 find "$WORK/payload/python" -type d -name __pycache__ -prune -exec rm -rf {} +
 
 log 'Staging bundled command-line tools'
