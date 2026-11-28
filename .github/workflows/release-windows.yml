@@ -1,0 +1,66 @@
+name: Release Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out wireup-mcp
+        uses: actions/checkout@v4
+        with:
+          path: wireup-mcp
+
+      - name: Check out wireup backend
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.WIREUP_BACKEND_REPO || format('{0}/wireup', github.repository_owner) }}
+          ref: ${{ vars.WIREUP_BACKEND_REF }}
+          token: ${{ secrets.WIREUP_BACKEND_TOKEN || github.token }}
+          path: wireup
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: wireup-mcp/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        working-directory: wireup-mcp
+        run: |
+          npm ci
+          npm --prefix frontend ci
+
+      - name: Build Windows installer
+        working-directory: wireup-mcp
+        env:
+          WIREUP_BACKEND_SRC: ${{ github.workspace }}/wireup
+        run: bash scripts/build-installer-windows.sh
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WireUp-Windows-Installer-x64
+          path: wireup-mcp/release/WireUp-Windows-Installer-x64.zip
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('windows-installer-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Windows installer {0}', github.run_number) }}
+          files: wireup-mcp/release/WireUp-Windows-Installer-x64.zip
+          generate_release_notes: true
