@@ -34,6 +34,7 @@ let localPort = 0
 let backendProcess = null
 let backendExited = false
 let backendExitCode = null
+let backendStartError = null
 let backendLog = []
 let lastBackendHealth = null
 
@@ -54,9 +55,18 @@ function backendLaunch() {
   return { installDir, python, cwd }
 }
 
+function backendLogFile() {
+  const dir = process.env.WIREUP_DATA_DIR
+    ? path.resolve(process.env.WIREUP_DATA_DIR)
+    : path.join(backendLaunch().installDir, 'logs')
+  return path.join(dir, 'backend.log')
+}
+
 // Start the backend as a hidden child of this Electron app, with no console
-// window on Windows. stdout/stderr are captured so a startup crash is visible
-// instead of surfacing as a bare ECONNREFUSED. Returns the child handle.
+// window on Windows. stdout/stderr are captured to memory AND to a log file
+// (backend.log) so a startup crash is always visible — the packaged app has no
+// visible console, so without this the failure surfaces as a bare ECONNREFUSED.
+// Returns the child handle.
 function startBackend() {
   if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
     return backendProcess
@@ -65,12 +75,26 @@ function startBackend() {
   backendExitCode = null
   backendLog = []
   const { installDir, python, cwd } = backendLaunch()
+  const logFile = backendLogFile()
+  try { fs.mkdirSync(path.dirname(logFile), { recursive: true }) } catch {}
+  try { fs.writeFileSync(logFile, `[wireup-mcp] starting backend ${python} (cwd ${cwd}, port ${BACKEND_PORT})\n`) } catch {}
   console.log(`[wireup-mcp] starting backend: ${python} (cwd ${cwd}, port ${BACKEND_PORT})`)
-  if (!fs.existsSync(python)) {
-    console.warn(`[wireup-mcp] backend interpreter not found at ${python}`)
+
+  // Fallback chain: bundled interpreter first, then the launcher env, then PATH.
+  const candidates = [python]
+  if (process.env.PYTHON) candidates.push(process.env.PYTHON)
+  candidates.push(isWindows() ? 'python.exe' : 'python3')
+  const chosen = candidates.find((candidate) => candidate === python || (candidate !== python && looksExecutable(candidate)))
+  const interpreter = chosen || python
+  backendStartError = null
+  if (!fs.existsSync(interpreter)) {
+    backendStartError = `Backend interpreter not found at ${interpreter}`
+    console.warn(`[wireup-mcp] ${backendStartError}`)
+    try { fs.appendFileSync(logFile, `[wireup-mcp] ${backendStartError}\n`) } catch {}
     return null
   }
-  const child = spawn(python, ['-m', 'backend.run'], {
+
+  const child = spawn(interpreter, ['-m', 'backend.run'], {
     cwd,
     env: {
       ...process.env,
@@ -87,15 +111,19 @@ function startBackend() {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })
+  const appendLog = (line) => {
+    backendLog.push(line)
+    if (backendLog.length > 200) backendLog.shift()
+    try { fs.appendFileSync(logFile, line + '\n') } catch {}
+  }
   const capture = (stream, isErr) => {
     stream.setEncoding('utf8')
     let buf = ''
     stream.on('data', (chunk) => {
-      buf = (buf + chunk).slice(-8192)
+      buf = (buf + chunk).slice(-16384)
       const line = buf.split(/\r?\n/).pop()?.trim()
       if (line) {
-        backendLog.push(line)
-        if (backendLog.length > 200) backendLog.shift()
+        appendLog(line)
         console[isErr ? 'warn' : 'log'](`[wireup-mcp] backend${isErr ? ' stderr' : ' stdout'}: ${line}`)
       }
     })
@@ -103,26 +131,50 @@ function startBackend() {
   capture(child.stdout, false)
   capture(child.stderr, true)
   child.on('error', (error) => {
-    console.error('[wireup-mcp] failed to start backend:', error?.message || error)
+    const msg = `[wireup-mcp] failed to start backend: ${error?.message || error}`
+    console.error(msg)
+    appendLog(msg)
   })
   child.on('exit', (code) => {
     backendExited = true
     backendExitCode = code
-    console.warn(`[wireup-mcp] backend exited with code ${code}`)
+    const msg = `[wireup-mcp] backend exited with code ${code}`
+    console.warn(msg)
+    appendLog(msg)
   })
   child.unref()
   backendProcess = child
   return child
 }
 
-// Human-readable reason the backend isn't up, drawn from its captured output.
-function backendFailureDetail() {
-  if (backendExited && backendExitCode !== null && backendExitCode !== 0) {
-    const lines = backendLog.slice(-15).filter(Boolean)
-    return `Backend exited with code ${backendExitCode}.\n${lines.join('\n') || 'No output captured.'}`
+function isWindows() { return process.platform === 'win32' }
+
+function looksExecutable(candidate) {
+  try {
+    // A bare name like 'python.exe' resolves via PATH; check via which-like.
+    const { execFileSync } = require('child_process')
+    execFileSync(candidate, ['--version'], { stdio: 'ignore', timeout: 4000 })
+    return true
+  } catch {
+    return false
   }
-  const lines = backendLog.slice(-15).filter(Boolean)
-  return lines.length ? lines.join('\n') : 'The backend did not become reachable on the health endpoint.'
+}
+
+// Human-readable reason the backend isn't up. Reads the log file so the full
+// backend output is available even if the in-memory buffer was reset.
+function backendFailureDetail() {
+  let fileLines = []
+  try {
+    fileLines = fs.readFileSync(backendLogFile(), 'utf8').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  } catch {}
+  const lines = backendLog.slice(-15).concat(fileLines.slice(-15)).filter(Boolean)
+  if (backendStartError) {
+    return `${backendStartError}\n${lines.slice(-15).join('\n') || 'No further output.'}`
+  }
+  if (backendExited && backendExitCode !== null && backendExitCode !== 0) {
+    return `Backend exited with code ${backendExitCode}.\n${lines.slice(-15).join('\n') || 'No output captured.'}`
+  }
+  return lines.length ? lines.slice(-15).join('\n') : 'The backend did not become reachable on the health endpoint.'
 }
 
 // Wait (without curl or extra windows) until the backend answers /api/health.
@@ -388,21 +440,24 @@ function serveFile(filePath, res) {
 
 function errorPageHtml(health) {
   const detail = health.detail ? escapeHtml(health.detail) : 'The health endpoint did not answer.'
+  const logFile = escapeHtml(backendLogFile())
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Backend unavailable · WireUp MCP</title>
 <style>
   body { margin:0; min-height:100vh; display:grid; place-items:center; background:#0b0d12; color:#e6e8ee; font:15px/1.6 system-ui,sans-serif; }
-  main { max-width:560px; padding:32px; }
+  main { max-width:680px; padding:32px; }
   h1 { font-size:22px; margin:0 0 12px; }
   code { color:#8ab4ff; }
   pre { white-space:pre-wrap; word-break:break-word; padding:12px; border-radius:8px; background:#151924; color:#b9c2d0; }
+  .hint { color:#8a93a6; font-size:13px; margin-top:10px; }
   button { margin-top:12px; padding:9px 16px; border:0; border-radius:8px; background:#3b6fe0; color:#fff; cursor:pointer; font:inherit; }
   button:disabled { opacity:.6; cursor:default; }
 </style></head><body><main>
   <h1>Backend is unavailable</h1>
-  <p>WireUp MCP needs its local backend at <code>${HOST}:${BACKEND_PORT}</code>. Start the backend, then retry.</p>
+  <p>WireUp MCP needs its local backend at <code>${HOST}:${BACKEND_PORT}</code>. The app tried to start it automatically but it did not come up.</p>
   <pre id="detail">${detail}</pre>
+  <p class="hint">Full backend log: <code>${logFile}</code></p>
   <pre id="status"></pre>
   <button id="retry" type="button">Retry</button>
 <script>
