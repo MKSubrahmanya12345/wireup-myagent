@@ -5,6 +5,8 @@
   "description": "Electron wrapper for the wireup-mcp 2D hardware simulator",
   "main": "electron/main.cjs",
   "scripts": {
+    "backend": "bash scripts/run-backend.sh",
+    "dev:all": "concurrently -k -n backend,vite -c green,cyan \"npm run backend\" \"npm --prefix frontend run dev\"",
     "installer": "electron installer --no-sandbox",
     "installer:build": "bash scripts/build-installer-tarball.sh",
     "installer:build:windows": "bash scripts/build-installer-windows.sh",

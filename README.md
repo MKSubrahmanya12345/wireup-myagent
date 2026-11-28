@@ -1,29 +1,36 @@
 # wireup-mcp
 
-Clean 2D hardware-sim runtime. It does **not** import or launch the old `../wireup` checkout.
+Self-contained WireUp 2D hardware simulator: React/Vite frontend, Python backend and
+Electron desktop shell in one repo. No other checkout is required.
 
 ## Layout
 
 - `frontend/` — minimal React/Vite 2D simulator (project picker + circuit workspace + serial plotter)
 - `frontend/public/` — only the static assets the 2D runtime fetches: `boards/`, `component-svgs/`, `component-previews/`, `esp-emulator/`, `firmware/`, `bus-chips/`, `fonts/`, `components-metadata.json`
+- `backend/` — FastAPI backend: projects, compilation, simulation, MCP tools
+- `deployment/` — Docker/compose configs for optional split agent, compiler and simulator services
 - `vendor/velxio/` — pinned simulator/parts sources restored from git `HEAD`
-- `backend/` — reserved for the next slice (MCP bridge / runtime services)
-- `opencode.jsonc` — V2 config: the only WireUp MCP server trusted from this directory
+- `opencode.jsonc` — V2 config: the WireUp MCP server served by this repo's backend
 
 ## Run
 
 ```bash
-cd frontend
-npm install
-npm run dev
+npm install                 # root dev deps (electron-builder, concurrently, wait-on)
+npm run backend             # creates .venv, installs backend/requirements.txt, serves :8000
+cd frontend && npm install && npm run dev
 ```
 
-Vite proxies `/api` and runtime WebSockets to `http://127.0.0.1:8000`. That live backend
-owns projects, compilation and simulation; this frontend is only the 2D surface.
+`npm run dev:all` starts the backend and Vite together. The launch script creates an
+ignored `.venv` and defaults `DATABASE_URL` to a SQLite file in ignored `backend/data/`,
+so a fresh clone needs no external database. Copy `.env.example` to `.env` to override
+the port, database, auth or the optional split services.
+
+Vite proxies `/api` and runtime WebSockets to `http://127.0.0.1:8000`. The backend owns
+projects, compilation and simulation; the frontend is only the 2D surface.
 
 ## Electron (desktop)
 
-The Electron window needs that same backend already running on `127.0.0.1:${BACKEND_PORT:-8000}`.
+The Electron window expects the backend from this repo on `127.0.0.1:${BACKEND_PORT:-8000}`.
 
 ```bash
 npm install                 # root dev dependencies: electron, electron-builder, concurrently, wait-on

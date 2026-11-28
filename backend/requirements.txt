@@ -1,0 +1,21 @@
+fastapi==0.142.2
+uvicorn==0.54.0
+websockets>=14,<17
+python-dotenv==1.2.4
+httpx==0.28.1
+pytest==9.1.1
+requests==2.32.3
+
+# Database
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.32.0
+aiosqlite==0.20.0
+alembic==1.14.0
+
+# AWS Bedrock provider (Converse API via boto3; imported lazily)
+boto3>=1.35,<2
+
+# Authentication
+python-jose[cryptography]==3.3.0
+bcrypt==4.0.1
+python-multipart==0.0.20

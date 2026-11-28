@@ -1,0 +1,144 @@
+{
+  // Config for the agent box — one web service that runs BOTH the free-model
+  // relay and the OpenCode server (see deployment/agent-box/README.md).
+  //
+  //   public $PORT  →  relay          (/v1/*, /state, /health)
+  //                →  everything else proxied to OpenCode on 127.0.0.1:4096
+  //
+  // So OpenCode's model baseURL is the relay on its own public port, and its
+  // MCP server is WireUp over HTTPS. Ship this file as `opencode.json` in the
+  // directory `opencode serve` runs from: a project config beats the global one.
+  "$schema": "https://opencode.ai/config.json",
+  // RELAY_MODE=relay (default): one model id, the relay rotates the free models.
+  // RELAY_MODE=direct: OpenCode uses its own built-in provider, which is the only
+  // way OpenCode's free models may be used — but then nothing switches models.
+  "model": "{env:OPENCODE_MODEL}",
+  "instructions": [
+    "Two tool sets only. OpenCode native tools (write/edit/terminal, read, grep/glob, web) write ALL code into the project directory under ~/wireup-projects (WIREUP_PROJECTS_DIR overrides it). WireUp MCP tools (wireup_*) are ONLY for board, components, wiring, compile, simulation, serial output and verification. Never write code with a WireUp tool. The build agent may launch canvas, code and verify subagents in parallel for disjoint work, keeps circuit mutations serialized, and carries the reported revision into every handoff. Loop: think, write code, run WireUp compile/simulate, read the result, fix, repeat until it passes, then report. MicroPython emulator firmware must publish /wireup/state as key|value with booted|true first."
+  ],
+  "provider": {
+    "wireup-relay": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "OpenCode free models (auto-switch)",
+      "options": {
+        // RELAY_BASE is this service's own origin; the relay lives at /v1.
+        "baseURL": "{env:RELAY_BASE}/v1",
+        "apiKey": "{env:RELAY_TOKEN}"
+      },
+      "models": {
+        "auto": {
+          "name": "Auto (rotate OpenCode free models)"
+        },
+        "big-pickle": {
+          "name": "Big Pickle (free)"
+        },
+        "nemotron-3.5-lightning-free": {
+          "name": "Nemotron 3.5 Lightning Free"
+        },
+        "deepseek-v4.1-flash-free": {
+          "name": "DeepSeek V4.1 Flash Free"
+        },
+        "glm-5.3-flash-free": {
+          "name": "GLM-5.3-Flash Free"
+        },
+        "mimo-v2.6-flash-free": {
+          "name": "MiMo-V2.6-Flash Free"
+        },
+        "flint-40b-free": {
+          "name": "Flint 40B Free"
+        },
+        "beam-free": {
+          "name": "Beam Free"
+        },
+        "nemotron-3-ultra-free": {
+          "name": "Nemotron 3 Ultra Free"
+        },
+        "nemotron-3.5-super-vl-free": {
+          "name": "Nemotron 3.5 Super VL Free"
+        }
+      }
+    },
+    // AWS Bedrock pass-through (mega-feature). The backend routes Bedrock chat
+    // threads here when the agent box is up (providerID `wireup-bedrock` /
+    // `wireup-bedrock-mantle`, chosen by transport). OpenCode ships builtin npm
+    // loaders for @ai-sdk/amazon-bedrock (Converse API) and its /mantle subpath,
+    // so no custom relay is needed: options are intentionally empty and auth is
+    // inherited from the container env (AWS_REGION / AWS_BEARER_TOKEN_BEDROCK or
+    // AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY; empty apiKey trims to undefined
+    // and falls back to SigV4).
+    "wireup-bedrock": {
+      "npm": "@ai-sdk/amazon-bedrock",
+      "name": "AWS Bedrock (WireUp)",
+      "options": {},
+      "models": {
+        "moonshotai.kimi-k2.5": {
+          "name": "Kimi K2.5 (Moonshot)"
+        },
+        "global.anthropic.claude-sonnet-5": {
+          "name": "Claude Sonnet 5"
+        },
+        "amazon.nova-pro-v1:0": {
+          "name": "Amazon Nova Pro"
+        },
+        "amazon.nova-lite-v1:0": {
+          "name": "Amazon Nova Lite"
+        }
+      }
+    },
+    "wireup-bedrock-mantle": {
+      "npm": "@ai-sdk/amazon-bedrock/mantle",
+      "name": "AWS Bedrock Mantle (WireUp)",
+      "options": {},
+      "models": {
+        "openai.gpt-5.6-luna": {
+          "name": "GPT-5.6 Luna (Mantle)"
+        },
+        "openai.gpt-5.6-terra": {
+          "name": "GPT-5.6 Terra (Mantle)"
+        },
+        "openai.gpt-5.6-sol": {
+          "name": "GPT-5.6 Sol (Mantle)"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "wireup": {
+      "type": "remote",
+      "url": "{env:WIREUP_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer {env:WIREUP_MCP_TOKEN}"
+      },
+      "enabled": true
+    }
+  },
+  // OpenCode native tools (shell, edit/read/write, grep/glob, web) do ALL code.
+  // WireUp MCP tools only do hardware and simulation. Subagents are allowed for
+  // disjoint work: the build agent coordinates the think -> code -> test -> fix
+  // loop and serializes circuit mutations, since WireUp tool state is per
+  // session. Handoffs must include the revision observed by each agent.
+  //
+  // The explicit rules matter even though the default is permissive: OpenCode
+  // answers an un-matched permission with "ask", and a headless
+  // `opencode serve` has nobody to click the approval, so an "ask" hangs the
+  // turn. The wildcard keeps every other tool allowed.
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "allow" },
+    { "action": "subagent", "resource": "*", "effect": "allow" }
+  ],
+  "permission": {
+    "*": "allow",
+    "bash": "allow",
+    "edit": "allow",
+    "webfetch": "allow",
+    "websearch": "allow",
+    "task": "allow",
+    "question": "allow",
+    // OpenCode's own repeat guard asks before it re-runs an identical tool
+    // call; asking would stall the turn, and backend/agent_box.py already
+    // aborts a turn that keeps hitting the same failure and reports it.
+    "doom_loop": "allow",
+    "wireup_*": "allow"
+  },
+  "share": "disabled"
+}

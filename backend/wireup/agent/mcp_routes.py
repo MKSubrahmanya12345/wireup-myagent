@@ -1,0 +1,91 @@
+"""Local MCP bridge endpoints for the WireUp backend.
+
+The stdio MCP server is intentionally thin: it forwards tool calls here so that
+circuit mutations, compilation and browser-runtime observation all run in the
+same process as the web app.
+
+Access is local-only by default. In production, the normal SecurityMiddleware
+bearer guard still applies; an optional WIREUP_MCP_TOKEN can also be supplied by
+the stdio bridge.
+"""
+
+from __future__ import annotations
+
+import hmac
+import os
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from backend.wireup.hardware.hardware import local_connection
+from backend.wireup.agent.mcp_tools import (
+    INSTRUCTIONS,
+    MCPRegistry,
+    TOOL_DEFINITIONS,
+    error_payload,
+    success_payload,
+)
+
+router = APIRouter(prefix='/api/mcp', tags=['mcp'])
+registry = MCPRegistry()
+
+
+def _mcp_tokens() -> list[str]:
+    tokens = [
+        os.getenv('WIREUP_MCP_TOKEN', '').strip(),
+        os.getenv('WIREUP_ACCESS_TOKEN', '').strip(),
+    ]
+    return [t for t in dict.fromkeys(tokens) if t]
+
+
+async def require_local_or_token(request: Request):
+    """Allow loopback callers or a matching MCP/access bearer token."""
+    if local_connection(request):
+        return
+    authorization = request.headers.get('authorization', '')
+    for token in _mcp_tokens():
+        if hmac.compare_digest(authorization, f'Bearer {token}'):
+            return
+    raise HTTPException(403, 'MCP bridge requires a local connection or a valid MCP token.')
+
+
+class MCPCall(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    arguments: dict = Field(default_factory=dict)
+    session_id: str | None = Field(default=None, max_length=200)
+
+
+class MCPReset(BaseModel):
+    session_id: str | None = Field(default=None, max_length=200)
+
+
+@router.get('/tools', dependencies=[Depends(require_local_or_token)])
+async def tools():
+    return {
+        'tools': TOOL_DEFINITIONS,
+        'instructions': INSTRUCTIONS,
+        'count': len(TOOL_DEFINITIONS),
+    }
+
+
+@router.get('/status', dependencies=[Depends(require_local_or_token)])
+async def status(session_id: str | None = None):
+    # Match dispatch()'s (session_id, owner_id) key exactly. Resolving only by
+    # session_id used to return the anonymous runtime for a tenant-bound
+    # conversation, so status reported a different project than /call touched.
+    from backend.wireup.agent.mcp_http import resolve_session_owner
+    owner_id = await resolve_session_owner(session_id)
+    return await registry.get(session_id, owner_id=owner_id).status()
+
+
+@router.post('/call', dependencies=[Depends(require_local_or_token)])
+async def call(payload: MCPCall):
+    # Use the same owner-bound dispatcher as remote Streamable HTTP calls.
+    from backend.wireup.agent.mcp_http import dispatch
+    return await dispatch(payload.name, payload.arguments, payload.session_id)
+
+
+@router.post('/reset', dependencies=[Depends(require_local_or_token)])
+async def reset(payload: MCPReset):
+    await registry.reset(payload.session_id)
+    return {'ok': True, 'reset': payload.session_id or 'default'}

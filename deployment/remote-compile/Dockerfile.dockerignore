@@ -1,0 +1,13 @@
+# Allow only the compiler server and its build inputs into the Docker context.
+**
+!backend/
+!backend/__init__.py
+!backend/wireup/
+!backend/wireup/__init__.py
+!backend/wireup/firmware/
+!backend/wireup/firmware/arduino_libraries.py
+!backend/wireup/firmware/compile_service.py
+!deployment/
+!deployment/remote-compile/
+!deployment/remote-compile/Dockerfile
+!deployment/remote-compile/requirements.txt
