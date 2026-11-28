@@ -10,7 +10,16 @@ const state = {
   totalSteps: 0,
   plan: [],
   stepStatus: {},
+  step: 'folders',
+  completed: [],
 }
+
+const STEPS = [
+  { key: 'folders', label: 'Destination' },
+  { key: 'config', label: 'Configuration' },
+  { key: 'install', label: 'Installing' },
+  { key: 'done', label: 'Done' },
+]
 
 const el = id => document.getElementById(id)
 
@@ -27,8 +36,7 @@ function setText(id, value) {
   if (node) node.textContent = value == null ? '' : String(value)
 }
 
-// Status pill carries the feedback kind via data-tone (status/working/failed),
-// so it's never conveyed by color alone.
+// Status pill carries the feedback kind via data-tone, never color alone.
 function setStatus(text) {
   const node = el('status')
   if (!node) return
@@ -38,6 +46,99 @@ function setStatus(text) {
   else if (value === 'Failed' || value === 'Error') node.dataset.tone = 'failed'
   else delete node.dataset.tone
 }
+
+// --- Wizard navigation --------------------------------------------------
+
+function renderStepper() {
+  const host = el('stepper')
+  if (!host) return
+  host.replaceChildren(...STEPS.map((step, i) => {
+    const idx = i + 1
+    const li = document.createElement('li')
+    const active = state.step === step.key
+    const reached = state.completed.includes(step.key) || active
+    li.className = `stepper-item${active ? ' active' : ''}${state.completed.includes(step.key) ? ' done' : ''}`
+    li.innerHTML = `<span class="stepper-dot">${state.completed.includes(step.key) ? '✓' : idx}</span><span class="stepper-label">${step.label}</span>`
+    return li
+  }))
+}
+
+function showStep(key) {
+  state.step = key
+  for (const step of STEPS) {
+    const section = document.querySelector(`.step[data-step="${step.key}"]`)
+    if (section) section.hidden = step.key !== key
+  }
+  renderStepper()
+  updateFooter()
+  // Scroll the card body into view for the new step.
+  const card = document.querySelector('.card-body')
+  if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start', behavior: 'smooth' })
+}
+
+function updateFooter() {
+  const foot = el('foot')
+  const back = el('back-button')
+  const next = el('next-button')
+  if (state.step === 'install' || state.step === 'done') {
+    if (foot) foot.hidden = true
+    return
+  }
+  if (foot) foot.hidden = false
+  if (state.step === 'folders') {
+    if (back) back.hidden = true
+    if (next) { next.hidden = false; next.textContent = 'Next' }
+  } else if (state.step === 'config') {
+    if (back) { back.hidden = false; back.textContent = 'Back' }
+    if (next) { next.hidden = false; next.textContent = 'Install WireUp' }
+  }
+}
+
+function nextStep() {
+  if (state.step === 'folders') {
+    if (!validateFolders()) return
+    state.completed.push('folders')
+    showStep('config')
+    return
+  }
+  if (state.step === 'config') {
+    if (!validateConfig()) return
+    state.completed.push('config')
+    startInstall()
+  }
+}
+
+function backStep() {
+  if (state.step === 'config') {
+    showStep('folders')
+  }
+}
+
+function validateFolders() {
+  const options = getOptions()
+  if (!options.installDir || !options.projectsDir || !options.dataDir) {
+    setText('message', 'Choose all three folders before continuing.')
+    return false
+  }
+  setText('message', '')
+  return true
+}
+
+function validateConfig() {
+  const options = getOptions()
+  if (!options.jwtSecret || options.jwtSecret.length < 32) {
+    setText('message', 'JWT secret must be at least 32 characters. Use Regenerate, or type a longer key.')
+    return false
+  }
+  if (!(options.backendPort >= 1024 && options.backendPort <= 65535)) {
+    setText('message', 'Backend port must be between 1024 and 65535.')
+    return false
+  }
+  setText('message', '')
+  return true
+}
+
+// --- Install options ----------------------------------------------------
 
 function getOptions() {
   const port = parseInt(el('backend-port').value, 10)
@@ -51,6 +152,8 @@ function getOptions() {
     missingSystemPackages: isWindows() ? [] : (state.probe?.apt?.missing || []),
   }
 }
+
+// --- Progress / checklist ------------------------------------------------
 
 function addLog(line, level = 'out') {
   const log = el('log')
@@ -175,38 +278,18 @@ function handleEvent(message) {
 }
 
 function finish() {
-  el('progress').hidden = true
-  el('done').hidden = false
-  el('install-button').hidden = true
-  el('launch-button').hidden = false
-  el('open-projects').hidden = false
-  el('open-admin').hidden = false
+  state.completed.push('install')
+  showStep('done')
+  setStatus('Done')
+  setText('message', '')
   const systemDeps = el('install-system-deps')
   if (systemDeps) systemDeps.disabled = true
   document.querySelectorAll('[data-browse]').forEach(button => { button.disabled = true })
-  setStatus('Done')
-  setText('message', '')
 }
 
 async function startInstall() {
   if (state.installing) return
   const options = getOptions()
-  if (!options.installDir || !options.projectsDir || !options.dataDir) {
-    setText('message', 'Choose all three folders before installing.')
-    return
-  }
-  // Prompt the user for the .env values they must fill: a valid backend port
-  // and a sufficiently strong JWT secret.
-  if (!options.jwtSecret || options.jwtSecret.length < 32) {
-    setText('message', `JWT secret must be at least 32 characters. Use Regenerate, or type a longer key.`)
-    return
-  }
-  if (!(options.backendPort >= 1024 && options.backendPort <= 65535)) {
-    setText('message', `Backend port must be between 1024 and 65535.`)
-    return
-  }
-
-  // Progress now follows the granular step plan sent by the engine.
   state.options = options
   state.installing = true
   state.doneSteps.clear()
@@ -214,27 +297,24 @@ async function startInstall() {
   state.totalSteps = 0
   state.stepStatus = {}
   el('log').replaceChildren()
-  el('progress').hidden = false
-  el('done').hidden = true
-  el('install-button').disabled = true
-  el('install-button').textContent = 'Installing…'
+  setStatus('Working')
+  setText('message', '')
   el('progress-fill').style.width = '0%'
   setText('progress-percent', '0%')
   setText('progress-label', 'Preparing')
   setText('progress-detail', 'Starting the installer…')
-  setStatus('Working')
-  setText('message', '')
+  showStep('install')
 
   const result = await api.install(options)
   state.installing = false
 
   if (!result.ok) {
-    el('install-button').disabled = false
-    el('install-button').textContent = 'Retry install'
     setStatus('Failed')
     setText('progress-detail', result.error || 'Installation failed.')
     setText('message', result.error || 'Installation failed.')
     addLog(`Installation failed: ${result.error || 'unknown error'}`, 'err')
+    // Return to configuration so the user can fix and retry.
+    showStep('config')
     return
   }
 
@@ -283,7 +363,6 @@ async function init() {
   state.probe = probe
   const windows = isWindows()
 
-  setText('platform-tag', windows ? 'Windows · local install' : 'Linux Mint · local install')
   setText('system-line', `${probe.user} · ${probe.distro} · ${probe.arch} · ${probe.python}`)
   setText('done-copy', windows
     ? 'Launch it here or from the Start menu.'
@@ -317,11 +396,13 @@ async function init() {
     })
   })
 
-  el('install-button').addEventListener('click', startInstall)
+  el('next-button').addEventListener('click', nextStep)
+  el('back-button').addEventListener('click', backStep)
 
   el('regen-secret').addEventListener('click', async () => {
     el('jwt-secret').value = await api.defaults().then(d => d.jwtSecret)
   })
+
   el('launch-button').addEventListener('click', () => {
     if (state.options) api.launch(state.options)
   })
@@ -331,6 +412,8 @@ async function init() {
   el('open-admin').addEventListener('click', () => {
     if (state.options) api.openPath(`${state.options.dataDir}${separator()}wireup-admin-password.txt`)
   })
+
+  showStep('folders')
 }
 
 init().catch(error => {

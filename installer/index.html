@@ -13,128 +13,153 @@
           <span class="brand-mark">W</span>
           <span class="brand-name">WIREUP</span>
         </div>
-        <span id="platform-tag" class="tag">Linux Mint · local install</span>
+        <span id="status" class="status">Ready</span>
       </div>
     </header>
 
     <main class="wrap">
       <div class="card">
-        <div class="head">
-          <div>
-            <h1>WireUp Installer</h1>
-            <p class="subtitle">Choose the folders for this user, then install.</p>
-          </div>
-          <span id="status" class="status">Ready</span>
-        </div>
+        <!-- Step indicator -->
+        <ol id="stepper" class="stepper" aria-label="Installer progress"></ol>
 
-        <div class="body">
-          <p id="system-line" class="system-line">Checking system…</p>
+        <div class="card-body">
+          <!-- Step 1: Destination folders -->
+          <section class="step" data-step="folders">
+            <div class="step-title">
+              <h1>Where should WireUp go?</h1>
+              <p class="subtitle">Choose the folders for this user, then continue.</p>
+            </div>
 
-          <div class="fields">
-            <label class="field" for="install-dir">
-              <span>Application folder</span>
-              <small>Electron app, backend and bundled tools</small>
-              <div class="field-row">
-                <input id="install-dir" type="text" spellcheck="false" />
-                <button class="button small" data-browse="install-dir" type="button">Browse</button>
-              </div>
-            </label>
+            <p id="system-line" class="system-line">Checking system…</p>
 
-            <label class="field" for="projects-dir">
-              <span>Projects folder</span>
-              <small>Your sketches and generated projects</small>
-              <div class="field-row">
-                <input id="projects-dir" type="text" spellcheck="false" />
-                <button class="button small" data-browse="projects-dir" type="button">Browse</button>
-              </div>
-            </label>
-
-            <label class="field" for="data-dir">
-              <span>User data folder</span>
-              <small>Database, secret key and login files</small>
-              <div class="field-row">
-                <input id="data-dir" type="text" spellcheck="false" />
-                <button class="button small" data-browse="data-dir" type="button">Browse</button>
-              </div>
-            </label>
-          </div>
-
-          <div id="system-packages">
-            <label class="check">
-              <input id="install-system-deps" type="checkbox" checked />
-              <span>Install missing system packages</span>
-            </label>
-            <p id="package-status" class="package-status">Checking…</p>
-          </div>
-
-          <div class="config">
-            <div class="config-head">Configuration</div>
-            <p class="config-hint">These values are written to the launcher environment (env.cmd / env.sh). You can keep the defaults or change them.</p>
             <div class="fields">
-              <label class="field" for="backend-port">
-                <span>Backend port</span>
-                <small>Local port the backend listens on. 8000 is the default.</small>
+              <label class="field" for="install-dir">
+                <span>Application folder</span>
+                <small>Electron app, backend and bundled tools</small>
                 <div class="field-row">
-                  <input id="backend-port" type="number" min="1024" max="65535" step="1" />
+                  <input id="install-dir" type="text" spellcheck="false" />
+                  <button class="button small" data-browse="install-dir" type="button">Browse</button>
                 </div>
               </label>
 
-              <label class="field" for="jwt-secret">
-                <span>JWT secret key</span>
-                <small>Signs login tokens. A random 64-char key is pre-generated — keep it or replace it. Minimum 32 characters.</small>
+              <label class="field" for="projects-dir">
+                <span>Projects folder</span>
+                <small>Your sketches and generated projects</small>
                 <div class="field-row">
-                  <input id="jwt-secret" type="text" spellcheck="false" autocomplete="off" />
-                  <button class="button small" id="regen-secret" type="button">Regenerate</button>
+                  <input id="projects-dir" type="text" spellcheck="false" />
+                  <button class="button small" data-browse="projects-dir" type="button">Browse</button>
                 </div>
               </label>
-            </div>
-          </div>
 
-          <details class="what">
-            <summary>What will be installed</summary>
-            <ul id="install-list">
-              <li>WireUp desktop app</li>
-              <li>Python backend and local MCP server</li>
-              <li>Private Python environment</li>
-              <li>Arduino CLI, cores and libraries</li>
-              <li>OpenCode CLI</li>
-              <li>Desktop launcher and menu entry</li>
-            </ul>
-          </details>
-
-          <section id="progress" class="progress" hidden>
-            <div class="progress-head">
-              <span id="progress-label">Preparing…</span>
-              <span id="progress-percent">0%</span>
-            </div>
-            <div class="progress-track"><div id="progress-fill"></div></div>
-            <p id="progress-detail" class="progress-detail">Starting the installer…</p>
-            <div class="step-box">
-              <div class="step-head">Steps</div>
-              <div id="step-list" class="step-list" aria-live="polite"></div>
-            </div>
-            <div class="log-box">
-              <div class="log-head">Details</div>
-              <div id="log" class="log" aria-live="polite"></div>
+              <label class="field" for="data-dir">
+                <span>User data folder</span>
+                <small>Database, secret key and login files</small>
+                <div class="field-row">
+                  <input id="data-dir" type="text" spellcheck="false" />
+                  <button class="button small" data-browse="data-dir" type="button">Browse</button>
+                </div>
+              </label>
             </div>
           </section>
 
-          <section id="done" class="done" hidden>
-            <div class="done-badge">✓</div>
-            <h2>WireUp is installed</h2>
-            <p id="done-copy" class="done-copy">Launch it here or from the applications menu.</p>
-            <div id="done-paths" class="summary done-summary"></div>
+          <!-- Step 2: Configuration -->
+          <section class="step" data-step="config" hidden>
+            <div class="step-title">
+              <h1>Review and configure</h1>
+              <p class="subtitle">These values are written to the launcher environment. You can keep the defaults.</p>
+            </div>
+
+            <div id="system-packages">
+              <label class="check">
+                <input id="install-system-deps" type="checkbox" checked />
+                <span>Install missing system packages</span>
+              </label>
+              <p id="package-status" class="package-status">Checking…</p>
+            </div>
+
+            <div class="config">
+              <div class="config-head">Configuration</div>
+              <p class="config-hint">Written to env.cmd / env.sh. Edit if you need different values.</p>
+              <div class="fields">
+                <label class="field" for="backend-port">
+                  <span>Backend port</span>
+                  <small>Local port the backend listens on. 8000 is the default.</small>
+                  <div class="field-row">
+                    <input id="backend-port" type="number" min="1024" max="65535" step="1" />
+                  </div>
+                </label>
+
+                <label class="field" for="jwt-secret">
+                  <span>JWT secret key</span>
+                  <small>Signs login tokens. A random 64-char key is pre-generated — keep it or replace it. Minimum 32 characters.</small>
+                  <div class="field-row">
+                    <input id="jwt-secret" type="text" spellcheck="false" autocomplete="off" />
+                    <button class="button small" id="regen-secret" type="button">Regenerate</button>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <details class="what">
+              <summary>What will be installed</summary>
+              <ul id="install-list">
+                <li>WireUp desktop app</li>
+                <li>Python backend and local MCP server</li>
+                <li>Private Python environment</li>
+                <li>Arduino CLI, cores and libraries</li>
+                <li>OpenCode CLI</li>
+                <li>Desktop launcher and menu entry</li>
+              </ul>
+            </details>
+          </section>
+
+          <!-- Step 3: Installing -->
+          <section class="step" data-step="install" hidden>
+            <div class="step-title">
+              <h1>Installing WireUp</h1>
+              <p class="subtitle">This can take a while — the Arduino core downloads are the longest part.</p>
+            </div>
+
+            <section id="progress" class="progress">
+              <div class="progress-head">
+                <span id="progress-label">Preparing…</span>
+                <span id="progress-percent">0%</span>
+              </div>
+              <div class="progress-track"><div id="progress-fill"></div></div>
+              <p id="progress-detail" class="progress-detail">Starting the installer…</p>
+              <div class="step-box">
+                <div class="step-head">Steps</div>
+                <div id="step-list" class="step-list" aria-live="polite"></div>
+              </div>
+              <div class="log-box">
+                <div class="log-head">Details</div>
+                <div id="log" class="log" aria-live="polite"></div>
+              </div>
+            </section>
+          </section>
+
+          <!-- Step 4: Done -->
+          <section class="step" data-step="done" hidden>
+            <div class="done">
+              <div class="done-badge">✓</div>
+              <h2>WireUp is installed</h2>
+              <p id="done-copy" class="done-copy">Launch it here or from the applications menu.</p>
+              <div id="done-paths" class="summary done-summary"></div>
+              <div class="done-actions">
+                <button id="open-projects" class="button ghost" type="button">Open projects folder</button>
+                <button id="open-admin" class="button ghost" type="button">Password file</button>
+                <button id="launch-button" class="button primary" type="button">Launch WireUp</button>
+              </div>
+            </div>
           </section>
 
           <p id="message" class="message"></p>
         </div>
 
-        <footer class="foot">
-          <button id="open-projects" class="button ghost" type="button" hidden>Open projects folder</button>
-          <button id="open-admin" class="button ghost" type="button" hidden>Password file</button>
+        <footer class="foot" id="foot">
+          <button id="back-button" class="button ghost" type="button" hidden>Back</button>
           <span class="spacer"></span>
-          <button id="install-button" class="button primary" type="button">Install WireUp</button>
-          <button id="launch-button" class="button primary" type="button" hidden>Launch WireUp</button>
+          <button id="next-button" class="button primary" type="button">Next</button>
         </footer>
       </div>
     </main>

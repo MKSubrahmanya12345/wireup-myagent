@@ -32,6 +32,10 @@ let mainWindow = null
 let localServer = null
 let localPort = 0
 let backendProcess = null
+let backendExited = false
+let backendExitCode = null
+let backendLog = []
+let lastBackendHealth = null
 
 const BACKEND_START_ATTEMPTS = 90
 const BACKEND_START_DELAY_MS = 1000
@@ -50,29 +54,60 @@ function backendLaunch() {
   return { installDir, python, cwd }
 }
 
-// Start the backend as a hidden child of this Electron app. Detached so it
-// keeps running even if this process exits, and with no console window on
-// Windows. Returns the child handle.
+// Start the backend as a hidden child of this Electron app, with no console
+// window on Windows. stdout/stderr are captured so a startup crash is visible
+// instead of surfacing as a bare ECONNREFUSED. Returns the child handle.
 function startBackend() {
   if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
     return backendProcess
   }
-  const { python, cwd } = backendLaunch()
+  backendExited = false
+  backendExitCode = null
+  backendLog = []
+  const { installDir, python, cwd } = backendLaunch()
+  console.log(`[wireup-mcp] starting backend: ${python} (cwd ${cwd}, port ${BACKEND_PORT})`)
   if (!fs.existsSync(python)) {
     console.warn(`[wireup-mcp] backend interpreter not found at ${python}`)
     return null
   }
   const child = spawn(python, ['-m', 'backend.run'], {
     cwd,
-    env: { ...process.env, WIREUP_PROD: '1', BACKEND_PORT: String(BACKEND_PORT) },
-    detached: true,
-    stdio: 'ignore',
+    env: {
+      ...process.env,
+      WIREUP_PROD: '1',
+      BACKEND_PORT: String(BACKEND_PORT),
+      // Explicitly ensure the backend package is importable even if the
+      // launcher env didn't carry PYTHONPATH through.
+      PYTHONPATH: [process.env.PYTHONPATH, path.join(installDir, 'python')].filter(Boolean).join(path.delimiter),
+    },
+    // No `detached` on Windows: `detached: true` with piped stdio is a known
+    // reliability pitfall there and left the backend unreachable (ECONNREFUSED).
+    // A plain hidden child mirrors the launcher's `start /B` that worked; the
+    // backend lives for the app's lifetime and is stopped in before-quit.
+    stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })
+  const capture = (stream, isErr) => {
+    stream.setEncoding('utf8')
+    let buf = ''
+    stream.on('data', (chunk) => {
+      buf = (buf + chunk).slice(-8192)
+      const line = buf.split(/\r?\n/).pop()?.trim()
+      if (line) {
+        backendLog.push(line)
+        if (backendLog.length > 200) backendLog.shift()
+        console[isErr ? 'warn' : 'log'](`[wireup-mcp] backend${isErr ? ' stderr' : ' stdout'}: ${line}`)
+      }
+    })
+  }
+  capture(child.stdout, false)
+  capture(child.stderr, true)
   child.on('error', (error) => {
     console.error('[wireup-mcp] failed to start backend:', error?.message || error)
   })
   child.on('exit', (code) => {
+    backendExited = true
+    backendExitCode = code
     console.warn(`[wireup-mcp] backend exited with code ${code}`)
   })
   child.unref()
@@ -80,15 +115,32 @@ function startBackend() {
   return child
 }
 
+// Human-readable reason the backend isn't up, drawn from its captured output.
+function backendFailureDetail() {
+  if (backendExited && backendExitCode !== null && backendExitCode !== 0) {
+    const lines = backendLog.slice(-15).filter(Boolean)
+    return `Backend exited with code ${backendExitCode}.\n${lines.join('\n') || 'No output captured.'}`
+  }
+  const lines = backendLog.slice(-15).filter(Boolean)
+  return lines.length ? lines.join('\n') : 'The backend did not become reachable on the health endpoint.'
+}
+
 // Wait (without curl or extra windows) until the backend answers /api/health.
+// Stops early if the backend process exits, so a crash isn't hidden behind a
+// full 90s of ECONNREFUSED.
 async function waitForBackend(timeoutMs = BACKEND_START_ATTEMPTS * BACKEND_START_DELAY_MS) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
+    if (backendExited && backendExitCode !== null && backendExitCode !== 0) {
+      return { up: false, port: BACKEND_PORT, status: null, detail: backendFailureDetail() }
+    }
     const health = await probeBackend(1500)
     if (health.up) return health
     await new Promise((resolve) => setTimeout(resolve, BACKEND_START_DELAY_MS))
   }
-  return await probeBackend(1500)
+  const health = await probeBackend(1500)
+  if (!health.up) health.detail = `${health.detail}\n${backendFailureDetail()}`
+  return health
 }
 
 const HOP_BY_HOP = new Set([
@@ -396,7 +448,7 @@ async function handleRequest(req, res) {
   }
 
   if (pathname === '/__wireup_backend_down') {
-    await sendErrorPage(res)
+    await sendErrorPage(res, lastBackendHealth)
     return
   }
   if (pathname === '/api' || pathname.startsWith('/api/')) {
@@ -515,6 +567,9 @@ async function createWindow() {
     health = await waitForBackend()
   }
   if (!health.up) {
+    // Keep the detailed failure (backend stderr / exit reason) so the error
+    // page can show the real cause instead of a bare ECONNREFUSED.
+    lastBackendHealth = health
     console.warn(`[wireup-mcp] backend still unavailable after startup wait: ${health.detail}`)
   }
   await startLocalServer()
@@ -575,15 +630,14 @@ app.on('before-quit', () => {
     localServer.close()
     localServer = null
   }
-  // Stop the backend we started so a clean quit doesn't leave an orphan
-  // process behind. (It stays detached through crashes, so a crashed app
-  // never leaves the backend dead — the next launch reuses or restarts it.)
+  // Stop the backend we started so a clean quit does not leave an orphan
+  // process behind. Best-effort; a crashed app leaves it running and the next
+  // launch reuses or restarts it.
   if (backendProcess && !backendProcess.killed) {
     try {
-      if (process.platform === 'win32') backendProcess.kill()
-      else process.kill(-backendProcess.pid, 'SIGTERM')
+      backendProcess.kill()
     } catch {
-      // Best-effort cleanup; ignore if the process already exited.
+      // Already exited.
     }
   }
 })
