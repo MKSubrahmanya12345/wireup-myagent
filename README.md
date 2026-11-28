@@ -93,3 +93,18 @@ For a hosted backend, export `WIREUP_MCP_TOKEN` and add this header to the serve
 ```jsonc
 "headers": { "Authorization": "Bearer {env:WIREUP_MCP_TOKEN}" }
 ```
+
+## Releases
+
+Push a version tag (e.g. `v0.1.0`) or run either workflow manually from the
+Actions tab. Two GitHub Releases are published:
+
+- **Windows** (`release-windows.yml`): `WireUp-Windows-Installer-x64.zip` —
+  extract it and run `WireUp Installer.exe` (or `Install WireUp.cmd`). The
+  installer bundles the Electron app, Python runtime, backend, Arduino CLI
+  and OpenCode CLI.
+- **Linux** (`release-linux.yml`): `wireup-linux-mint-installer.tar.gz` —
+  extract it and run `./install.sh`. Same bundled payload for Linux.
+
+Both workflows build from this repo only (the backend is in-repo under
+`backend/`); no separate backend checkout is needed.
