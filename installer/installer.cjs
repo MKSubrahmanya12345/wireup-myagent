@@ -52,6 +52,9 @@ function emit(send, type, payload = {}) {
 
 function defaults() {
   const home = os.homedir()
+  // Pre-generate the JWT secret so the installer UI can show and let the user
+  // review/edit it before install — instead of leaving a blank .env value.
+  const jwtSecret = crypto.randomBytes(32).toString('hex')
   if (IS_WINDOWS) {
     const local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')
     const roaming = process.env.APPDATA || path.join(home, 'AppData', 'Roaming')
@@ -60,6 +63,7 @@ function defaults() {
       projectsDir: path.join(home, 'wireup-projects'),
       dataDir: path.join(roaming, 'WireUp'),
       backendPort: BACKEND_PORT,
+      jwtSecret,
     }
   }
   return {
@@ -67,6 +71,7 @@ function defaults() {
     projectsDir: path.join(home, 'wireup-projects'),
     dataDir: path.join(home, '.local', 'share', 'wireup'),
     backendPort: BACKEND_PORT,
+    jwtSecret,
   }
 }
 
@@ -842,11 +847,13 @@ async function install(options, send) {
     installDir,
     projectsDir,
     dataDir,
+    backendPort: Number(env.BACKEND_PORT),
+    jwtSecret: env.JWT_SECRET_KEY,
     launcher: path.join(installDir, 'bin', launcherName),
     adminPasswordFile: path.join(dataDir, 'wireup-admin-password.txt'),
   })
 
-  return { installDir, projectsDir, dataDir }
+  return { installDir, projectsDir, dataDir, backendPort: Number(env.BACKEND_PORT), jwtSecret: env.JWT_SECRET_KEY }
 }
 
 module.exports = {
