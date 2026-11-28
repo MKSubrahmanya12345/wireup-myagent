@@ -27,12 +27,26 @@ function setText(id, value) {
   if (node) node.textContent = value == null ? '' : String(value)
 }
 
+// Status pill carries the feedback kind via data-tone (status/working/failed),
+// so it's never conveyed by color alone.
+function setStatus(text) {
+  const node = el('status')
+  if (!node) return
+  node.textContent = text == null ? '' : String(text)
+  const value = String(text || '')
+  if (value === 'Working') node.dataset.tone = 'working'
+  else if (value === 'Failed' || value === 'Error') node.dataset.tone = 'failed'
+  else delete node.dataset.tone
+}
+
 function getOptions() {
+  const port = parseInt(el('backend-port').value, 10)
   return {
     installDir: el('install-dir').value.trim(),
     projectsDir: el('projects-dir').value.trim(),
     dataDir: el('data-dir').value.trim(),
-    backendPort: 8000,
+    backendPort: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 8000,
+    jwtSecret: el('jwt-secret').value.trim(),
     installSystemDeps: !isWindows() && el('install-system-deps').checked,
     missingSystemPackages: isWindows() ? [] : (state.probe?.apt?.missing || []),
   }
@@ -98,6 +112,8 @@ function renderDone(result) {
     ['Application', result.installDir],
     ['Projects', result.projectsDir],
     ['User data', result.dataDir],
+    ['Backend port', String(result.backendPort || 8000)],
+    ['JWT secret', result.jwtSecret ? `${result.jwtSecret.slice(0, 8)}… (${result.jwtSecret.length} chars)` : 'auto-generated'],
   ]
   for (const [label, value] of rows) {
     const row = document.createElement('div')
@@ -140,7 +156,7 @@ function handleEvent(message) {
       setText('progress-detail', `${name} — already installed`)
       addLog(`Skipped: ${name} (already installed)`, 'out')
     } else if (status === 'error') {
-      setText('status', 'Failed')
+      setStatus('Failed')
       setText('progress-detail', detail || name)
       addLog(`Failed: ${name}${detail ? ` — ${detail}` : ''}`, 'err')
     }
@@ -168,7 +184,7 @@ function finish() {
   const systemDeps = el('install-system-deps')
   if (systemDeps) systemDeps.disabled = true
   document.querySelectorAll('[data-browse]').forEach(button => { button.disabled = true })
-  setText('status', 'Done')
+  setStatus('Done')
   setText('message', '')
 }
 
@@ -177,6 +193,16 @@ async function startInstall() {
   const options = getOptions()
   if (!options.installDir || !options.projectsDir || !options.dataDir) {
     setText('message', 'Choose all three folders before installing.')
+    return
+  }
+  // Prompt the user for the .env values they must fill: a valid backend port
+  // and a sufficiently strong JWT secret.
+  if (!options.jwtSecret || options.jwtSecret.length < 32) {
+    setText('message', `JWT secret must be at least 32 characters. Use Regenerate, or type a longer key.`)
+    return
+  }
+  if (!(options.backendPort >= 1024 && options.backendPort <= 65535)) {
+    setText('message', `Backend port must be between 1024 and 65535.`)
     return
   }
 
@@ -196,7 +222,7 @@ async function startInstall() {
   setText('progress-percent', '0%')
   setText('progress-label', 'Preparing')
   setText('progress-detail', 'Starting the installer…')
-  setText('status', 'Working')
+  setStatus('Working')
   setText('message', '')
 
   const result = await api.install(options)
@@ -205,7 +231,7 @@ async function startInstall() {
   if (!result.ok) {
     el('install-button').disabled = false
     el('install-button').textContent = 'Retry install'
-    setText('status', 'Failed')
+    setStatus('Failed')
     setText('progress-detail', result.error || 'Installation failed.')
     setText('message', result.error || 'Installation failed.')
     addLog(`Installation failed: ${result.error || 'unknown error'}`, 'err')
@@ -250,6 +276,8 @@ async function init() {
   el('install-dir').value = defaults.installDir
   el('projects-dir').value = defaults.projectsDir
   el('data-dir').value = defaults.dataDir
+  el('backend-port').value = defaults.backendPort
+  el('jwt-secret').value = defaults.jwtSecret
 
   const probe = await api.probe()
   state.probe = probe
@@ -290,6 +318,10 @@ async function init() {
   })
 
   el('install-button').addEventListener('click', startInstall)
+
+  el('regen-secret').addEventListener('click', async () => {
+    el('jwt-secret').value = await api.defaults().then(d => d.jwtSecret)
+  })
   el('launch-button').addEventListener('click', () => {
     if (state.options) api.launch(state.options)
   })
@@ -302,7 +334,7 @@ async function init() {
 }
 
 init().catch(error => {
-  setText('status', 'Error')
+  setStatus('Error')
   setText('message', `Installer error: ${error.message}`)
   addLog(`Installer error: ${error.message}`, 'err')
 })

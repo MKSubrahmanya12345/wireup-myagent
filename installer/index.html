@@ -67,6 +67,29 @@
             <p id="package-status" class="package-status">Checking…</p>
           </div>
 
+          <div class="config">
+            <div class="config-head">Configuration</div>
+            <p class="config-hint">These values are written to the launcher environment (env.cmd / env.sh). You can keep the defaults or change them.</p>
+            <div class="fields">
+              <label class="field" for="backend-port">
+                <span>Backend port</span>
+                <small>Local port the backend listens on. 8000 is the default.</small>
+                <div class="field-row">
+                  <input id="backend-port" type="number" min="1024" max="65535" step="1" />
+                </div>
+              </label>
+
+              <label class="field" for="jwt-secret">
+                <span>JWT secret key</span>
+                <small>Signs login tokens. A random 64-char key is pre-generated — keep it or replace it. Minimum 32 characters.</small>
+                <div class="field-row">
+                  <input id="jwt-secret" type="text" spellcheck="false" autocomplete="off" />
+                  <button class="button small" id="regen-secret" type="button">Regenerate</button>
+                </div>
+              </label>
+            </div>
+          </div>
+
           <details class="what">
             <summary>What will be installed</summary>
             <ul id="install-list">
