@@ -59,12 +59,6 @@ jobs:
       - name: Build Linux installer tarball
         run: bash scripts/build-installer-tarball.sh
 
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: wireup-linux-installer
-          path: release/installer/wireup-linux-mint-installer.tar.gz
-
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
