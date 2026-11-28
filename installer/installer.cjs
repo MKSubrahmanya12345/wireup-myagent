@@ -469,10 +469,23 @@ async function createWindowsShortcut(installDir, send) {
   await runCommand('powershell.exe', ['-NoProfile', '-Command', script], {}, send, 'Start menu shortcut')
 }
 
-async function installArduino(cli, env, send) {
+async function installArduinoItem(cli, env, send, kind, name) {
+  const cmd = kind === 'core' ? 'core' : 'lib'
+  try {
+    await runCommand(cli, [cmd, 'install', name], { env }, send, `Arduino ${kind} ${name}`)
+  } catch (error) {
+    emit(send, 'log', {
+      level: 'warn',
+      line: `${error.message} (bundled ${kind} may already be present)`,
+      step: `Arduino ${kind} ${name}`,
+    })
+  }
+}
+
+async function prepareArduino(cli, env, send) {
   if (!exists(cli)) {
     emit(send, 'log', { level: 'warn', line: 'Arduino CLI is not bundled; skipping cores and libraries.', step: 'Arduino' })
-    return
+    return false
   }
   const arduinoData = env.ARDUINO_DIRECTORIES_DATA
   await ensureDir(arduinoData)
@@ -483,26 +496,17 @@ async function installArduino(cli, env, send) {
     '',
   ].join('\n')
   await fsp.writeFile(path.join(arduinoData, 'arduino-cli.yaml'), yaml)
-
-  for (const core of ARDUINO_CORES) {
-    try {
-      await runCommand(cli, ['core', 'install', core], { env }, send, `Arduino core ${core}`)
-    } catch (error) {
-      emit(send, 'log', { level: 'warn', line: `${error.message} (bundled core may already be present)`, step: 'Arduino' })
-    }
-  }
-  for (const library of ARDUINO_LIBRARIES) {
-    try {
-      await runCommand(cli, ['lib', 'install', library], { env }, send, `Arduino library ${library}`)
-    } catch (error) {
-      emit(send, 'log', { level: 'warn', line: `${error.message} (bundled library may already be present)`, step: 'Arduino' })
-    }
-  }
+  return true
 }
 
 async function initializeDatabase(python, options, env, send) {
+  // Anchor sys.path to the directory that contains the `backend` package. The
+  // bundled embeddable Python does not always honour PYTHONPATH / cwd for `-c`
+  // invocations, so we add it explicitly to guarantee `import backend` resolves.
+  const pythonDir = path.join(options.installDir, 'python')
   const code = [
-    'import asyncio',
+    'import asyncio, os, sys',
+    `sys.path.insert(0, ${JSON.stringify(pythonDir)})`,
     'from backend.wireup.core.database import init_db',
     'from backend.wireup.core.bootstrap import ensure_bootstrap_admin',
     'async def main():',
@@ -512,8 +516,8 @@ async function initializeDatabase(python, options, env, send) {
     'asyncio.run(main())',
   ].join('\n')
   await runCommand(python, ['-c', code], {
-    cwd: path.join(options.installDir, 'python'),
-    env,
+    cwd: pythonDir,
+    env: { ...env, PYTHONPATH: `${pythonDir}${path.delimiter}${env.PYTHONPATH || ''}` },
   }, send, 'Initialize database')
 }
 
@@ -525,6 +529,26 @@ async function install(options, send) {
   const layout = sourceLayout()
   const env = runtimeEnv(normalized, installDir)
   const secretsFile = path.join(dataDir, 'install.json')
+
+  // Publish the full step plan up front so the UI can show granular progress
+  // (especially the long Arduino core/library downloads) instead of one bar.
+  const plan = [
+    'Preparing folders',
+    'Installing WireUp desktop app',
+    'Installing Python backend',
+    'Installing bundled tools',
+    'Writing configuration',
+    'Creating Python environment',
+  ]
+  if (!IS_WINDOWS && options.installSystemDeps && normalized.missingSystemPackages?.length) {
+    plan.push('Installing system packages')
+  }
+  plan.push('Preparing Arduino CLI')
+  for (const core of ARDUINO_CORES) plan.push(`Arduino core ${core}`)
+  for (const library of ARDUINO_LIBRARIES) plan.push(`Arduino library ${library}`)
+  if (!IS_WINDOWS) plan.push('Configuring serial access')
+  plan.push('Initializing database and login keys')
+  emit(send, 'plan', { steps: plan })
   const envName = IS_WINDOWS ? 'env.cmd' : 'env.sh'
   const launcherName = IS_WINDOWS ? 'wireup.cmd' : 'wireup'
 
@@ -648,10 +672,24 @@ async function install(options, send) {
     })
   }
 
-  await step(send, 'Installing Arduino cores and libraries', async () => {
+  await step(send, 'Preparing Arduino CLI', async () => {
     const cli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
-    await installArduino(cli, env, send)
+    await prepareArduino(cli, env, send)
   })
+
+  for (const core of ARDUINO_CORES) {
+    await step(send, `Arduino core ${core}`, async () => {
+      const cli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
+      await installArduinoItem(cli, env, send, 'core', core)
+    })
+  }
+
+  for (const library of ARDUINO_LIBRARIES) {
+    await step(send, `Arduino library ${library}`, async () => {
+      const cli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
+      await installArduinoItem(cli, env, send, 'lib', library)
+    })
+  }
 
   if (!IS_WINDOWS) {
     await step(send, 'Configuring serial access', async () => {
