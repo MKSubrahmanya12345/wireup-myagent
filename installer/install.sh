@@ -9,4 +9,7 @@ if [[ ! -x "$ELECTRON" ]]; then
   exit 1
 fi
 
-exec "$ELECTRON" --no-sandbox "$HERE/installer-app"
+# A packaged Electron app ignores a path argument, so pass the installer UI
+# location through env and let electron/main.cjs host it in --installer mode.
+export WIREUP_INSTALLER_DIR="$HERE/installer-app"
+exec "$ELECTRON" --no-sandbox --installer

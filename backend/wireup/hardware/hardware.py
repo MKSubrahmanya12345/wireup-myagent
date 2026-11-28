@@ -429,9 +429,27 @@ def validate_spice_properties(entry, supplied, existing=None):
     return copy.deepcopy(supplied)
 
 
+def components_metadata_path(path=None):
+    """Locate the component metadata in dev, installed, and packaged layouts.
+
+    The historical vendor path is not shipped in every payload; the same file is
+    available under frontend/public (installer) or frontend/dist (bare dist).
+    Without this fallback the packaged backend cannot load its own starter
+    templates and dies at import time with "Unknown component type ...".
+    """
+    if path:
+        return Path(path)
+    candidates = (
+        ROOT / 'vendor/velxio/frontend/public/components-metadata.json',
+        ROOT / 'frontend/public/components-metadata.json',
+        ROOT / 'frontend/dist/components-metadata.json',
+    )
+    return next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
+
+
 class ComponentCatalog:
     def __init__(self, path=None):
-        path = Path(path) if path else ROOT / 'vendor/velxio/frontend/public/components-metadata.json'
+        path = components_metadata_path(path)
         self.origin = str(path) if path.is_file() else 'builtin-fallback'
         if path.is_file():
             items = json.loads(path.read_text(encoding='utf-8')).get('components', [])

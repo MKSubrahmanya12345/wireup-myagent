@@ -28,6 +28,19 @@ const DIST_DIR = process.env.WIREUP_DIST_DIR
   ? path.resolve(process.env.WIREUP_DIST_DIR)
   : path.join(ROOT, 'frontend', 'dist')
 
+// The Linux installer archive runs this same packaged executable with
+// --installer. That hosts the installer renderer instead of the main app, so
+// the UI is identical to Windows without shipping a second Electron binary.
+const INSTALLER_MODE = process.argv.includes('--installer') || process.env.WIREUP_INSTALLER_MODE === '1'
+const INSTALLER_DIR = process.env.WIREUP_INSTALLER_DIR
+  ? path.resolve(process.env.WIREUP_INSTALLER_DIR)
+  : path.join(ROOT, 'installer')
+let installerUi = null
+function installerUiModule() {
+  if (!installerUi) installerUi = require(path.join(INSTALLER_DIR, 'installer-ipc.cjs'))
+  return installerUi
+}
+
 let mainWindow = null
 let localServer = null
 let localPort = 0
@@ -790,7 +803,15 @@ ipcMain.handle('desktop:open-external', async (event, url) => {
   return { ok: true }
 })
 
-app.whenReady().then(() => createWindow()).catch((error) => {
+app.whenReady().then(async () => {
+  if (INSTALLER_MODE) {
+    const ui = installerUiModule()
+    ui.register()
+    ui.createWindow(INSTALLER_DIR)
+    return
+  }
+  await createWindow()
+}).catch((error) => {
   console.error('[wireup-mcp] startup failed:', error)
 })
 
@@ -799,6 +820,10 @@ app.on('window-all-closed', () => {
 })
 
 app.on('activate', () => {
+  if (INSTALLER_MODE) {
+    installerUiModule().createWindow(INSTALLER_DIR)
+    return
+  }
   createWindow().catch((error) => console.error('[wireup-mcp] could not restore window:', error))
 })
 

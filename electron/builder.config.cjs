@@ -23,6 +23,18 @@ module.exports = {
   extraResources: [
     { from: 'frontend/dist', to: 'app/frontend/dist' },
     { from: 'frontend/public/wireup-logo.png', to: 'app/frontend/public/wireup-logo.png' },
+    // Backend ComponentCatalog's historical default path; without it a bare
+    // dist backend cannot load its starter templates at import time.
+    {
+      from: 'vendor/velxio/frontend/public/components-metadata.json',
+      to: 'app/vendor/velxio/frontend/public/components-metadata.json',
+    },
+    // Lets the packaged binary host the installer renderer via --installer.
+    {
+      from: 'installer',
+      to: 'app/installer',
+      filter: ['**/*', '!builder.win.config.cjs', '!install.sh', '!package.json'],
+    },
     // A bare dist can then start the backend directly (the installer layout is
     // still preferred). Keep tests/local generated data out of the payload.
     {

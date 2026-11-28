@@ -64,5 +64,7 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}-linux', github.ref_name) || format('linux-installer-{0}', github.run_number) }}
           name: ${{ startsWith(github.ref, 'refs/tags/') && format('{0} (Linux)', github.ref_name) || format('Linux installer {0}', github.run_number) }}
-          files: release/installer/wireup-linux-mint-installer.tar.gz
+          files: |
+            release/installer/WireUp-Installer
+            release/installer/wireup-linux-mint-installer.tar.gz
           generate_release_notes: true

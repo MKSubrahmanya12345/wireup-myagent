@@ -63,6 +63,10 @@ cp -a "$BACKEND_SRC/backend/wireup" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/catalog" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/templates" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/migrations" "$WORK/payload/python/backend/"
+# The backend catalog resolves this file from ROOT/frontend/public in the
+# installed layout (vendor/ is not shipped there). Without it the backend
+# fails at import with "Unknown component type ...".
+cp -a "$BACKEND_SRC/frontend/public/components-metadata.json" "$WORK/payload/python/frontend/public/"
 # Optional: sample-project thumbnails (backend tolerates their absence).
 if [[ -d "$BACKEND_SRC/frontend/public/example-thumbnails" ]]; then
   cp -a "$BACKEND_SRC/frontend/public/example-thumbnails" "$WORK/payload/python/frontend/public/"
@@ -121,6 +125,7 @@ fi
 
 log 'Copying the installer UI'
 cp "$ROOT/installer/installer.cjs" "$WORK/installer-app/"
+cp "$ROOT/installer/installer-ipc.cjs" "$WORK/installer-app/"
 cp "$ROOT/installer/main.cjs" "$WORK/installer-app/"
 cp "$ROOT/installer/preload.cjs" "$WORK/installer-app/"
 cp "$ROOT/installer/package.json" "$WORK/installer-app/"
@@ -155,6 +160,9 @@ log 'Creating the tar.gz'
 mkdir -p "$OUT"
 rm -f "$ARCHIVE"
 tar -czf "$ARCHIVE" -C "$WORK" README.txt install.sh installer-app payload
+
+log 'Wrapping the archive in a single executable installer'
+bash "$ROOT/scripts/build-self-extracting-installer.sh" "$ARCHIVE" "$OUT/WireUp-Installer"
 
 if [[ "${WIREUP_KEEP_STAGE:-0}" == '1' ]]; then
   log "Stage kept at $WORK"

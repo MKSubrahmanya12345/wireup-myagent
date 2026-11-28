@@ -22,6 +22,7 @@ module.exports = {
     'main.cjs',
     'preload.cjs',
     'installer.cjs',
+    'installer-ipc.cjs',
     'index.html',
     'styles.css',
     'renderer.js',
