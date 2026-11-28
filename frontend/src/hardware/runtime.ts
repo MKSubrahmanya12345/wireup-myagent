@@ -57,6 +57,21 @@ const AVR_BOARDS = new Set(['arduino-uno', 'arduino-nano', 'arduino-mega'])
 const PICO_BOARDS = new Set(['pi-pico', 'pi-pico-w'])
 const activeRuntimes = new Set<HardwareRuntime>()
 
+// These are fixed descriptions, not per-results state: build them once instead of
+// re-creating the same strings on every 150 ms publish.
+const SHARED_LIMITATIONS_HEAD = [
+  'LED wiring is digital continuity only; resistor current and analog/SPICE measurements are not modeled by this runtime.',
+  'LEDs and rail-connected pushbuttons retain digital behavior. The scoped Uno/Nano/Mega adapter reuses upstream rotary and slide potentiometer ADC, servo pulse decoding and HC-SR04 timed echo behavior only with valid board-specific signals and the selected board’s 5V/ground wiring. Nano A6/A7 accept potentiometer ADC input only. Common-cathode RGB digital/PWM channels and DHT22 temperature/humidity are connected through the original upstream models. Common-anode RGB and these Pico peripheral paths are not enabled.',
+]
+const SHARED_LIMITATIONS_TAIL = [
+  'Photoresistor AO and NTC OUT reuse the original upstream voltage-generating models on Uno A0–A5 only, with VCC on Uno 5V and GND on its ground net. Controls are lux (0–1000, default 500) and temperature in Celsius (−40–125, default 25). Photoresistor DO only observes GPIO for its indicator; no comparator output or physical light curve is modeled.',
+  'Gas, flame, big-sound-sensor and small-sound-sensor reuse the original upstream ADC handlers on Uno only: VCC requires 5V, GND requires ground and AOUT requires A0–A5. Original control keys are gasLevel (0–1023, default 100), intensity (0–1023, default 0) and soundLevel (0–1023, default 512). Gas and sound map linearly to 0–5V; flame intensity maps inversely from 5V to 0V. DOUT only observes GPIO for the indicator; no threshold/comparator output, calibrated concentration or microphone waveform is generated. The elements have no built-in value control; absent properties use these defaults.',
+  'Analog joystick reuses the original upstream Uno handler with VCC on 5V, GND on ground and VERT/HORZ on distinct A0–A5 pins. Optional SEL must use a separate digital-capable GPIO; button events drive active-low input. Element xValue/yValue directions (−1–1) map to 0–5V, default center 2.5V; original panel xAxis/yAxis controls (−512–512) use the upstream (axis + 512)/1023 scaling. Other boards and buzzer/audio integration are not enabled by this batch.',
+  'PIR reuses the original upstream digital model on Uno only: VCC requires 5V, GND requires ground and OUT requires a digital-capable GPIO. Click or trigger: true starts/restarts a three-second browser-wall-clock HIGH pulse; it is not timed in guest cycles. Slide switches use the original rail-selected digital handler on Uno/Nano/Mega: pin 1 requires ground, pin 3 requires 5V and pin 2 requires a digital-capable GPIO. Open contacts and contact bounce are not modeled.',
+  'The passive 4×4 membrane keypad reuses the original upstream matrix-keypad line engine on Uno only. R1–R4 and C1–C4 require eight distinct D2–D13 GPIOs (D0/D1 reserved for Serial), with no VCC/GND. Guest-cycle pad changes support row-first and column-first scanning with INPUT_PULLUP and released inactive outputs. The matrix model includes ghosting; contact bounce and electrical current are not modeled. Removing/replacing the element or changing its column count stops the runtime to clear queued edges and held pads.',
+]
+const SPI_LIMITATION = 'Only the 8-pin SSD1306 SPI path is enabled, using the original upstream model and existing Uno AVR SPI controller: CLK/SCK requires D13, DATA/MOSI requires D11, and CS/DC require distinct GPIOs. Protocol is selected by the actual protocol property or, when absent, a GPIO-connected CS. RST is optional and must use a separate GPIO when wired; the upstream SPI model does not emulate the RST pad. SD and MFRC522 SPI integration remain deferred.'
+
 export function connectedEndpoints(project: HardwareProject, endpoint: WireEndpoint): WireEndpoint[] {
   const key = (pin: WireEndpoint) => `${pin.component}:${pin.pin}`
   const visited = new Map<string, WireEndpoint>()
@@ -483,7 +498,14 @@ export class HardwareRuntime {
   }
 
   private ensureTimer() {
-    if (!this.timer) this.timer = setInterval(() => { this.sampleProgress(); this.detectHalt(); this.publish() }, 150)
+    if (!this.timer) this.timer = setInterval(() => {
+      // State transitions publish explicitly. Sampling an idle runtime only rebuilt
+      // results and re-rendered the workspace ~6.7 times a second.
+      if (!this.simulator?.isRunning() && !this.expectedRunning) return
+      this.sampleProgress()
+      this.detectHalt()
+      this.publish()
+    }, 150)
   }
 
   // Guest time only advances while frames run, so "is it running" has to be measured by
@@ -566,6 +588,8 @@ export class HardwareRuntime {
       const old = previous?.components.find(component => component.id === part.id)
       if (!old || JSON.stringify(old.properties) !== JSON.stringify(part.properties)) this.updateComponentProperties(part.id, part.properties)
     }
+    // The idle timer no longer republishes, so reflect project changes here.
+    this.publish()
   }
 
   updateComponentProperties(id: string, properties: Record<string, unknown>) {
@@ -914,6 +938,7 @@ export class HardwareRuntime {
   }
 
   getSamples(pin?: string, sinceMs = -Infinity): DigitalSample[] {
+    if (!this.sampleCount) return []
     const canonical = pin && this.project ? channelName(this.project.board, boardPin(this.project.board, pin) ?? -1) : pin
     const output: DigitalSample[] = []
     for (let i = 0; i < this.sampleCount; i++) {
@@ -1064,18 +1089,13 @@ export class HardwareRuntime {
         esp ? 'Official esp-emulator v0.48.0 WASM executes ESP32-C3 RISC-V or ESP32-S3 Xtensa firmware from a complete merged flash image, booting its embedded ROM. CPU cycles and clock are reported by the worker. Classic ESP32 is not supported. UART text/input is connected; USB CDC is not integrated. WireUp reads sketch WiFi credentials into the simulated AP and starts a local TAP/NAT bridge automatically before startup, giving guest Ethernet real DHCP, DNS and HTTPS access without fabricated responses; no Bluetooth bridge is provided.' : pico ? 'RP2040 GPIO, UART0, timers and ADC use the real single-core emulator at 125 MHz; USB CDC, second core and wireless are not supported.' : 'Uno/Nano ATmega328P or Mega ATmega2560 GPIO, UART0, timers and ADC use the real AVR emulator at 16 MHz; Nano A6/A7 are analog-only, not digital channels.',
         ...(this.project?.board === 'pi-pico-w' ? ['Pico W compatibility is RP2040 CPU and external GPIO/UART0 only. CYW43 radio, WiFi, Bluetooth and the CYW43-controlled onboard LED are not emulated; firmware that initializes CYW43 may stall. GP25 is not the Pico W onboard LED.'] : []),
         esp ? 'ESP GPIO observations are coarse 150 ms snapshots of output and output-enable registers, not edge-accurate capture. Input readback and pull configuration are unavailable in the pinned WASM API; input levels reflect host button injection only and otherwise remain unknown. Button release drives the opposite rail as a logical approximation. PWM, addressable onboard LEDs and external I2C/SPI sensor models are not integrated. SSD1306 OLED is the exception: firmware that opts into the virtual-display handshake emits its real Adafruit GFX framebuffer over UART, and WireUp paints it with the same SSD1306Core used by the AVR I2C model; the guest SDA/SCL pins are not used by that channel.' : 'Digital edge capture uses simulator timestamps; the bounded shared ring drops oldest edges on overrun. Unobserved levels are unknown.',
-        'LED wiring is digital continuity only; resistor current and analog/SPICE measurements are not modeled by this runtime.',
-        'LEDs and rail-connected pushbuttons retain digital behavior. The scoped Uno/Nano/Mega adapter reuses upstream rotary and slide potentiometer ADC, servo pulse decoding and HC-SR04 timed echo behavior only with valid board-specific signals and the selected board’s 5V/ground wiring. Nano A6/A7 accept potentiometer ADC input only. Common-cathode RGB digital/PWM channels and DHT22 temperature/humidity are connected through the original upstream models. Common-anode RGB and these Pico peripheral paths are not enabled.',
+        ...SHARED_LIMITATIONS_HEAD,
         ...(pico ? ['The Pico/Pico W adapter is limited to upstream rotary and slide potentiometer ADC input on external GP26–GP28 with the selected board’s 3V3/ground wiring. GP29, servo and HC-SR04 are not enabled. Rotary potentiometer behavior is verified with real Pico/Pico W firmware; slider behavior is verified on Uno only.'] : []),
-        'Photoresistor AO and NTC OUT reuse the original upstream voltage-generating models on Uno A0–A5 only, with VCC on Uno 5V and GND on its ground net. Controls are lux (0–1000, default 500) and temperature in Celsius (−40–125, default 25). Photoresistor DO only observes GPIO for its indicator; no comparator output or physical light curve is modeled.',
-        'Gas, flame, big-sound-sensor and small-sound-sensor reuse the original upstream ADC handlers on Uno only: VCC requires 5V, GND requires ground and AOUT requires A0–A5. Original control keys are gasLevel (0–1023, default 100), intensity (0–1023, default 0) and soundLevel (0–1023, default 512). Gas and sound map linearly to 0–5V; flame intensity maps inversely from 5V to 0V. DOUT only observes GPIO for the indicator; no threshold/comparator output, calibrated concentration or microphone waveform is generated. The elements have no built-in value control; absent properties use these defaults.',
-        'Analog joystick reuses the original upstream Uno handler with VCC on 5V, GND on ground and VERT/HORZ on distinct A0–A5 pins. Optional SEL must use a separate digital-capable GPIO; button events drive active-low input. Element xValue/yValue directions (−1–1) map to 0–5V, default center 2.5V; original panel xAxis/yAxis controls (−512–512) use the upstream (axis + 512)/1023 scaling. Other boards and buzzer/audio integration are not enabled by this batch.',
-        'PIR reuses the original upstream digital model on Uno only: VCC requires 5V, GND requires ground and OUT requires a digital-capable GPIO. Click or trigger: true starts/restarts a three-second browser-wall-clock HIGH pulse; it is not timed in guest cycles. Slide switches use the original rail-selected digital handler on Uno/Nano/Mega: pin 1 requires ground, pin 3 requires 5V and pin 2 requires a digital-capable GPIO. Open contacts and contact bounce are not modeled.',
-        'The passive 4×4 membrane keypad reuses the original upstream matrix-keypad line engine on Uno only. R1–R4 and C1–C4 require eight distinct D2–D13 GPIOs (D0/D1 reserved for Serial), with no VCC/GND. Guest-cycle pad changes support row-first and column-first scanning with INPUT_PULLUP and released inactive outputs. The matrix model includes ghosting; contact bounce and electrical current are not modeled. Removing/replacing the element or changing its column count stops the runtime to clear queued edges and held pads.',
+        ...SHARED_LIMITATIONS_TAIL,
         this.virtualDisplayEnabled
           ? 'SSD1306 OLED on this ESP32-S3 run uses WireUp’s virtual-display channel, not guest I2C: the firmware’s real Adafruit GFX framebuffer is sent over UART and rendered by the same SSD1306Core as the AVR OLED. The UART frame lines are filtered from the serial monitor; SDA/SCL wiring is still shown for hardware reference. I2C LCD1602/LCD2004, MPU6050, DS1307 and DS3231 remain AVR-only.'
           : 'SSD1306 OLED, I2C LCD1602/LCD2004, MPU6050, DS1307 and DS3231 use their original upstream I2C models and scoped bus fabric on Uno A4/A5 only. VCC/VIN accepts Uno 3V3 or 5V; the 8-pin 3V3 pad requires Uno 3V3. Other boards and unwired displays are not enabled.',
-        'Only the 8-pin SSD1306 SPI path is enabled, using the original upstream model and existing Uno AVR SPI controller: CLK/SCK requires D13, DATA/MOSI requires D11, and CS/DC require distinct GPIOs. Protocol is selected by the actual protocol property or, when absent, a GPIO-connected CS. RST is optional and must use a separate GPIO when wired; the upstream SPI model does not emulate the RST pad. SD and MFRC522 SPI integration remain deferred.',
+        SPI_LIMITATION,
         ...supportWarnings,
       ],
     }

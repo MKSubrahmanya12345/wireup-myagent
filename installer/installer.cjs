@@ -1,0 +1,698 @@
+'use strict'
+
+/**
+ * WireUp installer engine.
+ *
+ * Runs inside the installer Electron app. It copies the staged payload into the
+ * user-selected install directory, writes user-specific configuration, creates
+ * a launcher/start-menu entry, and initializes the local database/login keys.
+ */
+
+const fs = require('fs')
+const fsp = fs.promises
+const path = require('path')
+const os = require('os')
+const crypto = require('crypto')
+const { spawn, execFile } = require('child_process')
+const { promisify } = require('util')
+
+const execFileAsync = promisify(execFile)
+
+const APP_NAME = 'WireUp'
+const BACKEND_PORT = 8000
+const IS_WINDOWS = process.platform === 'win32'
+
+const APT_GROUPS = [
+  ['python3'], ['python3-venv'], ['python3-pip'], ['curl'], ['ca-certificates'],
+  ['tar'], ['unzip'], ['xz-utils'], ['libgtk-3-0'], ['libnss3'],
+  ['libasound2', 'libasound2t64'], ['libgbm1'], ['libxss1'], ['libxtst6'],
+  ['libx11-xcb1'], ['libxcomposite1'], ['libxdamage1'], ['libxrandr2'],
+  ['libatk1.0-0'], ['libatk-bridge2.0-0'], ['libatspi2.0-0'],
+  ['libcups2', 'libcups2t64'], ['libdrm2'], ['libxkbcommon0'],
+  ['libpango-1.0-0'], ['libcairo2'], ['libnotify4'], ['libsecret-1-0'],
+  ['libglib2.0-0'], ['libxshmfence1'], ['libxext6'], ['libxfixes3'],
+  ['libxi6'], ['libdbus-1-3'], ['libusb-1.0-0'], ['fonts-liberation'],
+  ['iproute2'], ['slirp4netns'],
+]
+
+const OPTIONAL_APT_GROUPS = [['qemu-system-xtensa'], ['libslirp0'], ['libpixman-1-0']]
+
+const ARDUINO_URLS = [
+  'https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json',
+  'https://espressif.github.io/arduino-esp32/package_esp32_index.json',
+]
+const ARDUINO_CORES = ['arduino:avr', 'rp2040:rp2040', 'esp32:esp32']
+const ARDUINO_LIBRARIES = [
+  'Adafruit BusIO', 'Adafruit GFX Library', 'Adafruit SSD1306', 'ArduinoJson',
+]
+
+function emit(send, type, payload = {}) {
+  if (typeof send === 'function') send(type, payload)
+}
+
+function defaults() {
+  const home = os.homedir()
+  if (IS_WINDOWS) {
+    const local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')
+    const roaming = process.env.APPDATA || path.join(home, 'AppData', 'Roaming')
+    return {
+      installDir: path.join(local, 'Programs', 'WireUp'),
+      projectsDir: path.join(home, 'wireup-projects'),
+      dataDir: path.join(roaming, 'WireUp'),
+      backendPort: BACKEND_PORT,
+    }
+  }
+  return {
+    installDir: path.join(home, '.local', 'opt', 'wireup'),
+    projectsDir: path.join(home, 'wireup-projects'),
+    dataDir: path.join(home, '.local', 'share', 'wireup'),
+    backendPort: BACKEND_PORT,
+  }
+}
+
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`
+}
+
+// freedesktop.org desktop entries quote Exec arguments with double quotes,
+// not shell single quotes. See Desktop Entry Specification §7.
+function desktopQuote(value) {
+  const raw = String(value)
+  if (!/[\s"'`\\$<>~|&;#*?()]/.test(raw)) return raw
+  const escaped = raw
+    .replace(/\\/g, '\\\\\\\\')
+    .replace(/"/g, '\\\\"')
+    .replace(/`/g, '\\\\`')
+    .replace(/\$/g, '\\\\$')
+  return `"${escaped}"`
+}
+
+function psQuote(value) {
+  return `'${String(value).replace(/'/g, "''")}'`
+}
+
+function exists(target) {
+  try {
+    fs.accessSync(target, fs.constants.F_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function firstExisting(candidates) {
+  return candidates.find(candidate => candidate && exists(candidate)) || null
+}
+
+function tarRoot() {
+  return path.resolve(__dirname, '..')
+}
+
+function sourceLayout() {
+  const root = tarRoot()
+  const resources = path.dirname(root)
+  const payload = firstExisting([
+    path.join(root, 'payload'),
+    path.join(resources, 'payload'),
+  ])
+  const base = payload || root
+  const app = firstExisting([
+    path.join(base, 'app'),
+    path.join(root, 'release', 'linux-unpacked'),
+    path.join(root, 'release', 'win-unpacked'),
+  ])
+  const python = firstExisting([
+    path.join(base, 'python'),
+    path.resolve(root, '..', 'wireup'),
+  ])
+  const wheels = firstExisting([
+    path.join(base, 'wheels'),
+    path.join(root, 'wheels'),
+  ])
+  const bin = firstExisting([path.join(base, 'bin'), path.join(root, 'bin')])
+  const arduino = firstExisting([
+    path.join(base, 'resources', 'arduino15'),
+    path.join(os.homedir(), '.arduino15'),
+  ])
+  const qemu = firstExisting([
+    process.env.WIREUP_QEMU_XTENSA || '',
+    path.join(base, 'qemu', 'qemu-system-xtensa'),
+  ])
+  const pythonRuntime = firstExisting([
+    path.join(base, 'python-runtime', 'python.exe'),
+    path.join(base, 'python-runtime', 'bin', 'python'),
+  ])
+  const getPip = path.join(base, 'python-runtime', 'get-pip.py')
+  return { root, resources, payload, base, app, python, wheels, bin, arduino, qemu, pythonRuntime, getPip }
+}
+
+async function runAsync(command, args, options = {}) {
+  const { stdout } = await execFileAsync(command, args, {
+    timeout: options.timeout || 15000,
+    env: { ...process.env, ...(options.env || {}) },
+    cwd: options.cwd,
+  })
+  return String(stdout || '').trim()
+}
+
+function splitLines(chunk, onLine) {
+  const parts = String(chunk).split(/\r?\n/)
+  for (const line of parts) if (line) onLine(line)
+}
+
+function runCommand(command, args, options, send, label) {
+  return new Promise((resolve, reject) => {
+    const display = `${command} ${args.map(shellQuote).join(' ')}`
+    emit(send, 'log', { level: 'cmd', line: `$ ${display}`, step: label })
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: { ...process.env, ...(options.env || {}) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    const forward = (stream, level) => {
+      stream.setEncoding('utf8')
+      stream.on('data', chunk => splitLines(chunk, line => {
+        emit(send, 'log', { level, line: line.slice(0, 1200), step: label })
+      }))
+    }
+    forward(child.stdout, 'out')
+    forward(child.stderr, 'err')
+    child.on('error', error => reject(new Error(`${label}: ${error.message}`)))
+    child.on('close', code => {
+      if (code === 0) resolve()
+      else reject(new Error(`${label} exited with status ${code}`))
+    })
+  })
+}
+
+async function step(send, name, fn) {
+  emit(send, 'step', { name, status: 'running' })
+  try {
+    const result = await fn()
+    emit(send, 'step', { name, status: 'done' })
+    return result
+  } catch (error) {
+    emit(send, 'step', { name, status: 'error', message: error.message })
+    throw error
+  }
+}
+
+async function ensureDir(target) {
+  await fsp.mkdir(target, { recursive: true })
+  const probe = path.join(target, `.wireup-write-${process.pid}`)
+  await fsp.writeFile(probe, 'ok')
+  await fsp.unlink(probe)
+}
+
+async function copyTree(source, destination, ignore = []) {
+  if (!source) throw new Error(`Missing staged source: ${source}`)
+  await fsp.mkdir(destination, { recursive: true })
+
+  if (IS_WINDOWS) {
+    // robocopy returns 1 when it copies files, which is a success.
+    try {
+      await execFileAsync('robocopy', [
+        source, destination, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:1', '/W:1',
+      ], { timeout: 300000 })
+    } catch (error) {
+      if (error.code !== 1) throw error
+    }
+  } else {
+    // Electron patches fs so paths under *.asar become a virtual filesystem.
+    // fs.cp() therefore chokes on resources/app.asar ("Invalid package"). Use
+    // the OS copy tool so the archive is copied as a plain file.
+    await execFileAsync('cp', ['-a', `${source}${path.sep}.`, destination], { timeout: 300000 })
+  }
+
+  for (const name of ignore) {
+    if (name === '__pycache__') {
+      if (IS_WINDOWS) {
+        await execFileAsync('powershell.exe', [
+          '-NoProfile', '-Command',
+          `Get-ChildItem -Path ${psQuote(destination)} -Recurse -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force`,
+        ], { timeout: 120000 }).catch(() => {})
+      } else {
+        await execFileAsync('find', [
+          destination, '-type', 'd', '-name', '__pycache__', '-prune', '-exec', 'rm', '-rf', '{}', '+',
+        ], { timeout: 120000 }).catch(() => {})
+      }
+    } else {
+      await fsp.rm(path.join(destination, name), { recursive: true, force: true })
+    }
+  }
+}
+
+async function isPackageInstalled(name) {
+  try {
+    const result = await runAsync('dpkg-query', ['-W', '-f=${Status}', name])
+    return result.includes('install ok installed')
+  } catch {
+    return false
+  }
+}
+
+async function majorRelease() {
+  try {
+    const raw = await runAsync('lsb_release', ['-rs'])
+    return Number.parseInt(raw.split('.')[0], 10) || 0
+  } catch {
+    return 0
+  }
+}
+
+async function aptStatus() {
+  const major = await majorRelease()
+  const groups = []
+  for (const group of APT_GROUPS) {
+    const status = []
+    for (const name of group) status.push({ name, installed: await isPackageInstalled(name) })
+    const installed = status.some(item => item.installed)
+    const preferred = major >= 22
+      ? (status.find(item => item.name.endsWith('t64')) || status[0])
+      : status[0]
+    groups.push({ name: preferred.name, names: group, installed, status })
+  }
+  const optional = []
+  for (const group of OPTIONAL_APT_GROUPS) {
+    const status = []
+    for (const name of group) status.push({ name, installed: await isPackageInstalled(name) })
+    optional.push({ name: group[0], names: group, installed: status.some(item => item.installed), status })
+  }
+  return { major, groups, optional, missing: groups.filter(group => !group.installed).map(group => group.name) }
+}
+
+async function toolVersion(command, args = ['--version']) {
+  try {
+    return await runAsync(command, args, { timeout: 8000 })
+  } catch (error) {
+    return `unavailable (${error.message})`
+  }
+}
+
+async function probeSystem() {
+  const layout = sourceLayout()
+  let apt = { major: 0, groups: [], optional: [], missing: [] }
+  let python
+  let distro
+
+  if (IS_WINDOWS) {
+    python = layout.pythonRuntime ? 'bundled Python 3.12' : 'python.exe not found'
+    distro = `Windows ${os.release()}`
+  } else {
+    apt = await aptStatus()
+    python = await toolVersion('python3', ['--version'])
+    distro = await runAsync('lsb_release', ['-ds']).catch(() => 'Linux Mint')
+  }
+
+  const tool = name => Boolean(firstExisting([
+    path.join(layout.bin || '', name),
+    path.join(layout.base || '', 'bin', name),
+  ]))
+
+  return {
+    home: os.homedir(),
+    user: os.userInfo().username,
+    platform: process.platform,
+    arch: process.arch,
+    distro,
+    python,
+    apt,
+    defaults: defaults(),
+    bundled: {
+      app: Boolean(layout.app),
+      python: Boolean(layout.python),
+      pythonRuntime: Boolean(layout.pythonRuntime),
+      wheels: Boolean(layout.wheels),
+      arduinoCli: tool(IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli'),
+      opencode: tool(IS_WINDOWS ? 'opencode.exe' : 'opencode'),
+      qemu: Boolean(layout.qemu),
+      arduinoData: Boolean(layout.arduino),
+    },
+  }
+}
+
+function runtimeEnv(options, installDir) {
+  const projectsDir = path.resolve(options.projectsDir)
+  const dataDir = path.resolve(options.dataDir)
+  const database = path.join(dataDir, 'wireup.db')
+  const secret = (options.jwtSecret || '').trim() || crypto.randomBytes(32).toString('hex')
+  const arduinoData = path.join(installDir, 'resources', 'arduino15')
+  const databaseUrl = IS_WINDOWS
+    ? `sqlite+aiosqlite:///${database.replace(/\\/g, '/')}`
+    : `sqlite+aiosqlite:////${database.replace(/^\/+/, '')}`
+  return {
+    WIREUP_PROJECTS_DIR: projectsDir,
+    WIREUP_DATA_DIR: dataDir,
+    DATABASE_URL: databaseUrl,
+    JWT_SECRET_KEY: secret,
+    ARDUINO_CLI_PATH: path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli'),
+    ARDUINO_DIRECTORIES_DATA: arduinoData,
+    ARDUINO_DIRECTORIES_DOWNLOADS: path.join(arduinoData, 'staging'),
+    OPENCODE_BINARY: path.join(installDir, 'bin', IS_WINDOWS ? 'opencode.exe' : 'opencode'),
+    WIREUP_FRONTEND_DIST: path.join(installDir, 'app', 'resources', 'app', 'frontend', 'dist'),
+    BACKEND_PORT: String(options.backendPort || BACKEND_PORT),
+    PYTHONPATH: path.join(installDir, 'python'),
+  }
+}
+
+function envFileContent(env, installDir) {
+  if (IS_WINDOWS) {
+    return [
+      '@echo off',
+      'rem Generated by the WireUp installer. Edit with care.',
+      `set "WIREUP_INSTALL_DIR=${installDir.replace(/"/g, '""')}"`,
+      ...Object.entries(env).map(([key, value]) => `set "${key}=${String(value).replace(/"/g, '""')}"`),
+      '',
+    ].join('\r\n')
+  }
+  return [
+    '# Generated by the WireUp installer. Edit with care.',
+    `export WIREUP_INSTALL_DIR=${shellQuote(installDir)}`,
+    ...Object.entries(env).map(([key, value]) => `export ${key}=${shellQuote(value)}`),
+    '',
+  ].join('\n')
+}
+
+function launcherContent(installDir) {
+  if (IS_WINDOWS) {
+    return `@echo off
+setlocal
+call "${installDir}\\env.cmd"
+
+if not exist "%WIREUP_PROJECTS_DIR%" mkdir "%WIREUP_PROJECTS_DIR%"
+if not exist "%WIREUP_DATA_DIR%" mkdir "%WIREUP_DATA_DIR%"
+
+set "PYTHON=${installDir}\\python-runtime\\python.exe"
+set "ELECTRON=${installDir}\\app\\wireup-mcp.exe"
+set "BACKEND_DIR=${installDir}\\python"
+set "WIREUP_PROD=1"
+
+curl -fsS "http://127.0.0.1:%BACKEND_PORT%/api/health" >nul 2>nul
+if errorlevel 1 (
+  start "" /B /D "%BACKEND_DIR%" "%PYTHON%" -m backend.run
+  for /L %%I in (1,1,60) do (
+    curl -fsS "http://127.0.0.1:%BACKEND_PORT%/api/health" >nul 2>nul
+    if not errorlevel 1 goto backend-ready
+    timeout /t 1 >nul
+  )
+)
+:backend-ready
+start "" "%ELECTRON%" %*
+endlocal
+`
+  }
+  return `#!/usr/bin/env bash
+set -euo pipefail
+
+INSTALL_DIR=${shellQuote(installDir)}
+# shellcheck disable=SC1091
+source "$INSTALL_DIR/env.sh"
+
+mkdir -p "$WIREUP_PROJECTS_DIR" "$WIREUP_DATA_DIR"
+
+cd "$INSTALL_DIR/python"
+PYTHON="$INSTALL_DIR/backend/.venv/bin/python"
+ELECTRON="$INSTALL_DIR/app/wireup-mcp"
+
+if ! curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/health" >/dev/null 2>&1; then
+  "$PYTHON" -m backend.run &
+  BACKEND_PID=$!
+  trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT
+  for _ in \$(seq 1 60); do
+    if curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/health" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.5
+  done
+fi
+
+exec env WIREUP_PROD=1 BACKEND_PORT="$BACKEND_PORT" "$ELECTRON" "$@"
+`
+}
+
+function desktopEntryContent(installDir) {
+  const launcher = path.join(installDir, 'bin', 'wireup')
+  const icon = path.join(installDir, 'app', 'resources', 'app', 'frontend', 'dist', 'wireup-logo.png')
+  return [
+    '[Desktop Entry]',
+    'Version=1.5',
+    'Type=Application',
+    'Name=WireUp',
+    'Comment=Build and simulate hardware projects with AI',
+    `Exec=${desktopQuote(launcher)} %U`,
+    `Icon=${exists(icon) ? icon : path.join(installDir, 'app', 'wireup-logo.png')}`,
+    'Terminal=false',
+    'Categories=Development;IDE;',
+    'StartupNotify=true',
+    'StartupWMClass=wireup-mcp',
+    '',
+  ].join('\n')
+}
+
+async function createWindowsShortcut(installDir, send) {
+  const launcher = path.join(installDir, 'bin', 'wireup.cmd')
+  const startMenu = path.join(
+    process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
+    'Microsoft', 'Windows', 'Start Menu', 'Programs',
+  )
+  await ensureDir(startMenu)
+  const script = [
+    '$shell = New-Object -ComObject WScript.Shell',
+    `$shortcut = $shell.CreateShortcut(${psQuote(path.join(startMenu, 'WireUp.lnk'))})`,
+    `$shortcut.TargetPath = ${psQuote(launcher)}`,
+    `$shortcut.WorkingDirectory = ${psQuote(installDir)}`,
+    `$shortcut.IconLocation = ${psQuote(path.join(installDir, 'app', 'wireup-mcp.exe'))}`,
+    "$shortcut.Description = 'Build and simulate hardware projects with AI'",
+    '$shortcut.Save()',
+    '',
+  ].join('\r\n')
+  await runCommand('powershell.exe', ['-NoProfile', '-Command', script], {}, send, 'Start menu shortcut')
+}
+
+async function installArduino(cli, env, send) {
+  if (!exists(cli)) {
+    emit(send, 'log', { level: 'warn', line: 'Arduino CLI is not bundled; skipping cores and libraries.', step: 'Arduino' })
+    return
+  }
+  const arduinoData = env.ARDUINO_DIRECTORIES_DATA
+  await ensureDir(arduinoData)
+  const yaml = [
+    'board_manager:',
+    '  additional_urls:',
+    ...ARDUINO_URLS.map(url => `    - ${url}`),
+    '',
+  ].join('\n')
+  await fsp.writeFile(path.join(arduinoData, 'arduino-cli.yaml'), yaml)
+
+  for (const core of ARDUINO_CORES) {
+    try {
+      await runCommand(cli, ['core', 'install', core], { env }, send, `Arduino core ${core}`)
+    } catch (error) {
+      emit(send, 'log', { level: 'warn', line: `${error.message} (bundled core may already be present)`, step: 'Arduino' })
+    }
+  }
+  for (const library of ARDUINO_LIBRARIES) {
+    try {
+      await runCommand(cli, ['lib', 'install', library], { env }, send, `Arduino library ${library}`)
+    } catch (error) {
+      emit(send, 'log', { level: 'warn', line: `${error.message} (bundled library may already be present)`, step: 'Arduino' })
+    }
+  }
+}
+
+async function initializeDatabase(python, options, env, send) {
+  const code = [
+    'import asyncio',
+    'from backend.wireup.core.database import init_db',
+    'from backend.wireup.core.bootstrap import ensure_bootstrap_admin',
+    'async def main():',
+    '    await init_db()',
+    '    status = await ensure_bootstrap_admin()',
+    '    print(status)',
+    'asyncio.run(main())',
+  ].join('\n')
+  await runCommand(python, ['-c', code], {
+    cwd: path.join(options.installDir, 'python'),
+    env,
+  }, send, 'Initialize database')
+}
+
+async function install(options, send) {
+  const installDir = path.resolve(options.installDir)
+  const projectsDir = path.resolve(options.projectsDir)
+  const dataDir = path.resolve(options.dataDir)
+  const normalized = { ...options, installDir, projectsDir, dataDir }
+  const layout = sourceLayout()
+  const env = runtimeEnv(normalized, installDir)
+  const secretsFile = path.join(dataDir, 'install.json')
+  const envName = IS_WINDOWS ? 'env.cmd' : 'env.sh'
+  const launcherName = IS_WINDOWS ? 'wireup.cmd' : 'wireup'
+
+  await step(send, 'Preparing folders', async () => {
+    await ensureDir(installDir)
+    await ensureDir(projectsDir)
+    await ensureDir(dataDir)
+    await ensureDir(path.join(installDir, 'bin'))
+    await ensureDir(path.join(installDir, 'python'))
+    await ensureDir(path.join(installDir, 'backend'))
+    await ensureDir(path.join(installDir, 'resources'))
+  })
+
+  await step(send, 'Installing WireUp desktop app', async () => {
+    await copyTree(layout.app, path.join(installDir, 'app'))
+  })
+
+  await step(send, 'Installing Python backend', async () => {
+    await copyTree(layout.python, path.join(installDir, 'python'), [
+      '.venv', 'node_modules', '__pycache__', 'tests', '.git',
+    ])
+    if (layout.wheels) {
+      await copyTree(layout.wheels, path.join(installDir, 'wheels'))
+    }
+  })
+
+  await step(send, 'Installing bundled tools', async () => {
+    const toolSources = IS_WINDOWS ? {
+      'arduino-cli.exe': path.join(layout.bin || '', 'arduino-cli.exe'),
+      'opencode.exe': path.join(layout.bin || '', 'opencode.exe'),
+    } : {
+      'arduino-cli': path.join(layout.bin || '', 'arduino-cli'),
+      opencode: path.join(layout.bin || '', 'opencode'),
+      'qemu-system-xtensa': layout.qemu,
+    }
+    for (const [name, source] of Object.entries(toolSources)) {
+      if (!source || !exists(source)) continue
+      const target = path.join(installDir, 'bin', name)
+      await fsp.copyFile(source, target)
+      await fsp.chmod(target, 0o755)
+    }
+    if (layout.arduino) {
+      await copyTree(layout.arduino, path.join(installDir, 'resources', 'arduino15'), ['staging'])
+    }
+  })
+
+  await step(send, 'Writing configuration', async () => {
+    await fsp.writeFile(path.join(installDir, envName), envFileContent(env, installDir), { mode: 0o600 })
+    await fsp.writeFile(path.join(installDir, 'bin', launcherName), launcherContent(installDir), { mode: 0o755 })
+    await fsp.writeFile(secretsFile, `${JSON.stringify({
+      app: APP_NAME,
+      version: 1,
+      installDir,
+      projectsDir,
+      dataDir,
+      backendPort: Number(env.BACKEND_PORT),
+      createdAt: new Date().toISOString(),
+    }, null, 2)}\n`, { mode: 0o600 })
+
+    if (IS_WINDOWS) {
+      await createWindowsShortcut(installDir, send)
+    } else {
+      const desktopDir = path.join(os.homedir(), '.local', 'share', 'applications')
+      await ensureDir(desktopDir)
+      await fsp.writeFile(path.join(desktopDir, 'wireup.desktop'), desktopEntryContent(installDir), { mode: 0o755 })
+      try {
+        await runAsync('update-desktop-database', [desktopDir])
+      } catch {
+        emit(send, 'log', { level: 'warn', line: 'update-desktop-database unavailable; shortcut still created.', step: 'Desktop shortcut' })
+      }
+    }
+  })
+
+  await step(send, 'Creating Python environment', async () => {
+    const requirements = path.join(installDir, 'python', 'backend', 'requirements.txt')
+    if (IS_WINDOWS) {
+      if (!layout.pythonRuntime) throw new Error('Bundled Python runtime is missing.')
+      await copyTree(path.dirname(layout.pythonRuntime), path.join(installDir, 'python-runtime'))
+      const python = path.join(installDir, 'python-runtime', 'python.exe')
+      const getPip = path.join(installDir, 'python-runtime', 'get-pip.py')
+      await runCommand(python, [getPip, '--no-warn-script-location'], {}, send, 'Bootstrap pip')
+      try {
+        await runCommand(python, [
+          '-m', 'pip', 'install', '--no-index', '--find-links', path.join(installDir, 'wheels'), '-r', requirements,
+        ], {}, send, 'Install Python packages from bundle')
+      } catch (offlineError) {
+        emit(send, 'log', { level: 'warn', line: `${offlineError.message}; retrying from PyPI.`, step: 'Python packages' })
+        await runCommand(python, ['-m', 'pip', 'install', '-r', requirements], {}, send, 'Install Python packages online')
+      }
+      return
+    }
+
+    const venvPython = path.join(installDir, 'backend', '.venv', 'bin', 'python')
+    await runCommand('python3', ['-m', 'venv', path.join(installDir, 'backend', '.venv')], {}, send, 'Create Python venv')
+    const wheels = path.join(installDir, 'wheels')
+    try {
+      await runCommand(path.join(installDir, 'backend', '.venv', 'bin', 'pip'), [
+        'install', '--no-index', '--find-links', wheels, '-r', requirements,
+      ], {}, send, 'Install Python packages from bundle')
+    } catch (offlineError) {
+      emit(send, 'log', { level: 'warn', line: `${offlineError.message}; retrying from PyPI.`, step: 'Python packages' })
+      await runCommand(path.join(installDir, 'backend', '.venv', 'bin', 'pip'), [
+        'install', '-r', requirements,
+      ], {}, send, 'Install Python packages online')
+    }
+    if (!exists(venvPython)) throw new Error('Python venv was not created correctly.')
+  })
+
+  if (!IS_WINDOWS && options.installSystemDeps && normalized.missingSystemPackages?.length) {
+    await step(send, 'Installing system packages', async () => {
+      const names = normalized.missingSystemPackages
+      try {
+        await runCommand('pkexec', ['apt-get', 'install', '-y', ...names], {}, send, 'System packages')
+      } catch (error) {
+        emit(send, 'log', {
+          level: 'warn',
+          line: `${error.message}. Run manually: sudo apt-get install -y ${names.join(' ')}`,
+          step: 'System packages',
+        })
+      }
+    })
+  }
+
+  await step(send, 'Installing Arduino cores and libraries', async () => {
+    const cli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
+    await installArduino(cli, env, send)
+  })
+
+  if (!IS_WINDOWS) {
+    await step(send, 'Configuring serial access', async () => {
+      try {
+        await runCommand('pkexec', ['usermod', '-aG', 'dialout', os.userInfo().username], {}, send, 'Serial access')
+        emit(send, 'log', {
+          level: 'warn',
+          line: 'Log out and back in for dialout group membership to take effect.',
+          step: 'Serial access',
+        })
+      } catch (error) {
+        emit(send, 'log', {
+          level: 'warn',
+          line: `${error.message}. Run manually: sudo usermod -aG dialout ${os.userInfo().username}`,
+          step: 'Serial access',
+        })
+      }
+    })
+  }
+
+  const python = IS_WINDOWS
+    ? path.join(installDir, 'python-runtime', 'python.exe')
+    : path.join(installDir, 'backend', '.venv', 'bin', 'python')
+
+  await step(send, 'Initializing database and login keys', async () => {
+    await initializeDatabase(python, normalized, env, send)
+  })
+
+  emit(send, 'complete', {
+    installDir,
+    projectsDir,
+    dataDir,
+    launcher: path.join(installDir, 'bin', launcherName),
+    adminPasswordFile: path.join(dataDir, 'wireup-admin-password.txt'),
+  })
+
+  return { installDir, projectsDir, dataDir }
+}
+
+module.exports = {
+  defaults,
+  probeSystem,
+  install,
+}

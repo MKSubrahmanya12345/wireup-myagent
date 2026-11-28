@@ -34,6 +34,11 @@ export function ProjectFilesProvider({ projectId, children }: { projectId: strin
   const [loading, setLoading] = useState(true)
   const projectMeta = useRef<HardwareProject | null>(null)
   const requestEpoch = useRef(0)
+  const listingRef = useRef(listing)
+  const savedContentsRef = useRef(savedContents)
+  const draftsRef = useRef(drafts)
+  const savingRef = useRef(saving)
+  const activeFileRef = useRef('')
 
   const refresh = useCallback(async () => {
     const epoch = ++requestEpoch.current
@@ -58,11 +63,46 @@ export function ProjectFilesProvider({ projectId, children }: { projectId: strin
 
   useEffect(() => { void refresh() }, [refresh])
 
+  // The agent edits files on disk from its own PTY. Keep the viewer in sync
+  // without clobbering unsaved user edits.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden || savingRef.current || Object.keys(draftsRef.current).length) return
+      void (async () => {
+        try {
+          const next = await hardwareApi.listProjectFiles(projectId)
+          const previous = listingRef.current
+          if (!previous || next.files.join('\0') !== previous.files.join('\0')) {
+            projectMeta.current = await hardwareApi.getProject(projectId)
+            setListing(next)
+          }
+          const currentFile = activeFileRef.current
+          if (!currentFile) return
+          const key = `${projectId}/${currentFile}`
+          const text = await hardwareApi.readProjectFile(projectId, currentFile)
+          if (text !== savedContentsRef.current[key]) {
+            setSavedContents(current => ({ ...current, [key]: text }))
+          }
+        } catch {
+          // Best-effort sync only; the manual Refresh button still exists.
+        }
+      })()
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [projectId])
+
   const project = projectId
   const files = useMemo(() => listing?.files ?? [], [listing])
   const activeFile = files.includes(file) ? file
     : files.find((name) => name === projectMeta.current?.firmware?.filename)
     ?? files.find((name) => name.endsWith('sketch.ino')) ?? files[0] ?? ''
+  useEffect(() => {
+    listingRef.current = listing
+    savedContentsRef.current = savedContents
+    draftsRef.current = drafts
+    savingRef.current = saving
+    activeFileRef.current = activeFile
+  }, [listing, savedContents, drafts, saving, activeFile])
   const fileKey = project && activeFile ? `${project}/${activeFile}` : ''
   const content = fileKey ? drafts[fileKey] ?? savedContents[fileKey] ?? '' : ''
   const loaded = Boolean(fileKey && Object.prototype.hasOwnProperty.call(savedContents, fileKey))
@@ -178,7 +218,13 @@ export function ProjectFileList() {
 export function ProjectFileContent() {
   const { activeFile, content, dirty, saving, error, updateContent, saveActiveFile } = useProjectFiles()
   const language = useMemo(() => sourceLanguage(activeFile), [activeFile])
-  const highlighted = useMemo(() => highlightSource(content, activeFile), [content, activeFile])
+  // The textarea shows every keystroke immediately; Prism runs after a short idle
+  // so typing a large sketch does not re-tokenize the whole file per character.
+  const [highlighted, setHighlighted] = useState(() => highlightSource(content, activeFile))
+  useEffect(() => {
+    const timer = setTimeout(() => setHighlighted(highlightSource(content, activeFile)), 120)
+    return () => clearTimeout(timer)
+  }, [content, activeFile])
   const lines = useMemo(() => lineCount(content), [content])
   const pre = useRef<HTMLPreElement>(null)
   const gutter = useRef<HTMLDivElement>(null)

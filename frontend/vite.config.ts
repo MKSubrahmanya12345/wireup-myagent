@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import net from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import type { Duplex } from 'node:stream'
 import { fileURLToPath, pathToFileURL, URL } from 'node:url'
@@ -319,8 +320,10 @@ function serveEspWifiBridge(): Plugin {
  */
 function serveAndroidSnakeBridge(): Plugin {
   const applianceUrl = (process.env.ANDROID_APPLIANCE_URL || 'http://127.0.0.1:6090').replace(/\/+$/, '')
-  const tokenFile = process.env.ANDROID_APPLIANCE_TOKEN_FILE || '/home/subbu/.local/share/android-appliance/appliance/secrets/api-token'
-  const configFile = process.env.ANDROID_SNAKE_CONFIG || '/home/subbu/Desktop/wireup-projects/3c009cdd13a447d291969b38a48238e8/android-files/snake-controller.json'
+  const home = os.homedir()
+  const projectsRoot = process.env.WIREUP_PROJECTS_DIR || path.join(home, 'wireup-projects')
+  const tokenFile = process.env.ANDROID_APPLIANCE_TOKEN_FILE || path.join(home, '.local/share/android-appliance/appliance/secrets/api-token')
+  const configFile = process.env.ANDROID_SNAKE_CONFIG || path.join(projectsRoot, '3c009cdd13a447d291969b38a48238e8/android-files/snake-controller.json')
   const statusPath = '/api/android-bridge/status'
   const inputPath = '/api/android-bridge/input'
   const screenshotPath = '/api/android-bridge/screenshot'

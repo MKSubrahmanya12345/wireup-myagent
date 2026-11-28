@@ -21,8 +21,25 @@ npm run dev
 Vite proxies `/api` and runtime WebSockets to `http://127.0.0.1:8000`. That live backend
 owns projects, compilation and simulation; this frontend is only the 2D surface.
 
+## Electron (desktop)
+
+The Electron window needs that same backend already running on `127.0.0.1:${BACKEND_PORT:-8000}`.
+
+```bash
+npm install                 # root dev dependencies: electron, electron-builder, concurrently, wait-on
+npm run electron:dev        # Vite dev server on 5173 + Electron
+npm run electron            # Electron only (expects the dev server on 5173)
+npm run electron:build      # build frontend, then run Electron in packaged mode locally
+npm run desktop:dist        # build frontend and produce installers in release/
+```
+
+Browser dev is unchanged (`npm --prefix frontend run dev`). Packaged builds do not use
+`file://`: a loopback-only server serves `frontend/dist` with BrowserRouter history
+fallback and proxies `/api*` (including WebSocket upgrades) to the backend. If the
+backend health check fails, the window shows a retry page instead of a broken app.
+
 Project files are shown in two places: a compact picker docked under the catalog, and a
-full viewer beside the simulator. Both read real files from `~/Desktop/wireup-projects`
+full viewer beside the simulator. Both read real files from `~/wireup-projects`
 (or `WIREUP_PROJECTS_DIR`) through a dev-only Vite middleware. The catalog/files split is
 resizable with its horizontal divider, and the simulator/file-viewer split is resizable
 with the vertical divider. Drag freely — there is no snap-to-close; use the close/reopen

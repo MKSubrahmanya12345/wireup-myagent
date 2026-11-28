@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WireUp Installer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wrap header-inner">
+        <div class="brand">
+          <span class="brand-mark">W</span>
+          <span class="brand-name">WIREUP</span>
+        </div>
+        <span id="platform-tag" class="tag">Linux Mint · local install</span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="card">
+        <div class="head">
+          <div>
+            <h1>WireUp Installer</h1>
+            <p class="subtitle">Choose the folders for this user, then install.</p>
+          </div>
+          <span id="status" class="status">Ready</span>
+        </div>
+
+        <div class="body">
+          <p id="system-line" class="system-line">Checking system…</p>
+
+          <div class="fields">
+            <label class="field" for="install-dir">
+              <span>Application folder</span>
+              <small>Electron app, backend and bundled tools</small>
+              <div class="field-row">
+                <input id="install-dir" type="text" spellcheck="false" />
+                <button class="button small" data-browse="install-dir" type="button">Browse</button>
+              </div>
+            </label>
+
+            <label class="field" for="projects-dir">
+              <span>Projects folder</span>
+              <small>Your sketches and generated projects</small>
+              <div class="field-row">
+                <input id="projects-dir" type="text" spellcheck="false" />
+                <button class="button small" data-browse="projects-dir" type="button">Browse</button>
+              </div>
+            </label>
+
+            <label class="field" for="data-dir">
+              <span>User data folder</span>
+              <small>Database, secret key and login files</small>
+              <div class="field-row">
+                <input id="data-dir" type="text" spellcheck="false" />
+                <button class="button small" data-browse="data-dir" type="button">Browse</button>
+              </div>
+            </label>
+          </div>
+
+          <div id="system-packages">
+            <label class="check">
+              <input id="install-system-deps" type="checkbox" checked />
+              <span>Install missing system packages</span>
+            </label>
+            <p id="package-status" class="package-status">Checking…</p>
+          </div>
+
+          <details class="what">
+            <summary>What will be installed</summary>
+            <ul id="install-list">
+              <li>WireUp desktop app</li>
+              <li>Python backend and local MCP server</li>
+              <li>Private Python environment</li>
+              <li>Arduino CLI, cores and libraries</li>
+              <li>OpenCode CLI</li>
+              <li>Desktop launcher and menu entry</li>
+            </ul>
+          </details>
+
+          <section id="progress" class="progress" hidden>
+            <div class="progress-head">
+              <span id="progress-label">Preparing…</span>
+              <span id="progress-percent">0%</span>
+            </div>
+            <div class="progress-track"><div id="progress-fill"></div></div>
+            <p id="progress-detail" class="progress-detail">Starting the installer…</p>
+            <div class="log-box">
+              <div class="log-head">Details</div>
+              <div id="log" class="log" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <section id="done" class="done" hidden>
+            <div class="done-badge">✓</div>
+            <h2>WireUp is installed</h2>
+            <p id="done-copy" class="done-copy">Launch it here or from the applications menu.</p>
+            <div id="done-paths" class="summary done-summary"></div>
+          </section>
+
+          <p id="message" class="message"></p>
+        </div>
+
+        <footer class="foot">
+          <button id="open-projects" class="button ghost" type="button" hidden>Open projects folder</button>
+          <button id="open-admin" class="button ghost" type="button" hidden>Password file</button>
+          <span class="spacer"></span>
+          <button id="install-button" class="button primary" type="button">Install WireUp</button>
+          <button id="launch-button" class="button primary" type="button" hidden>Launch WireUp</button>
+        </footer>
+      </div>
+    </main>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

@@ -38,7 +38,9 @@ export function HardwarePart({ part, runtime, pinsChanged }: {
         if (info?.length) pinsChanged(part.id, info)
       }
       current.addEventListener('pininfo-change', read)
-      timer = setInterval(read, 400)
+      // pininfo-change covers layout changes; the timer is only a fallback for
+      // elements that never emit it. Poll less often to avoid per-part churn.
+      timer = setInterval(read, 1200)
       read()
     }).catch(() => { if (active) setUnavailable(true) })
     return () => {

@@ -1,0 +1,76 @@
+'use strict'
+/**
+ * electron-builder config for wireup-mcp.
+ *
+ * The SPA is served by the loopback HTTP server in electron/main.cjs, so the
+ * built frontend ships as a resource next to app.asar. No node-pty/native
+ * modules are used here, so there is nothing to unpack or rebuild.
+ */
+
+const ARCHS = ['x64', 'arm64']
+
+module.exports = {
+  appId: 'space.wireup.mcp',
+  productName: 'WireUp MCP',
+  copyright: 'WireUp',
+  directories: {
+    output: 'release',
+  },
+  files: [
+    'electron/**/*',
+    'package.json',
+  ],
+  extraResources: [
+    { from: 'frontend/dist', to: 'app/frontend/dist' },
+    { from: 'frontend/public/wireup-logo.png', to: 'app/frontend/public/wireup-logo.png' },
+  ],
+  asar: true,
+  npmRebuild: false,
+  buildDependenciesFromSource: false,
+  mac: {
+    category: 'public.app-category.developer-tools',
+    target: [
+      { target: 'dmg', arch: ARCHS },
+      { target: 'zip', arch: ARCHS },
+    ],
+    hardenedRuntime: true,
+    gatekeeperAssess: false,
+    identity: process.env.CSC_LINK ? undefined : null,
+  },
+  dmg: {
+    title: 'WireUp MCP',
+    contents: [
+      { x: 140, y: 200, type: 'file' },
+      { x: 400, y: 200, type: 'link', path: '/Applications' },
+    ],
+  },
+  win: {
+    executableName: 'wireup-mcp',
+    target: [{ target: 'nsis', arch: ARCHS }],
+  },
+  nsis: {
+    oneClick: false,
+    perMachine: false,
+    allowToChangeInstallationDirectory: true,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    shortcutName: 'WireUp MCP',
+    deleteAppDataOnUninstall: false,
+  },
+  linux: {
+    executableName: 'wireup-mcp',
+    target: [
+      { target: 'AppImage', arch: ARCHS },
+      { target: 'deb', arch: ARCHS },
+      { target: 'tar.gz', arch: ARCHS },
+    ],
+    category: 'Development',
+    maintainer: 'WireUp',
+    synopsis: 'WireUp MCP 2D hardware simulator',
+  },
+  publish: null,
+  extraMetadata: {
+    main: 'electron/main.cjs',
+  },
+  artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
+}

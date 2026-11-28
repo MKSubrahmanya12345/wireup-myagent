@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, WheelEvent as ReactWheelEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Box, Activity, Grid3x3, Hand, Wifi, Copy, RotateCw, Cable, ArrowLeft, Check, ChevronDown, ChevronRight, CircuitBoard, Code2, Cpu, FolderOpen, Globe, LoaderCircle, Maximize, Minus, Play, Plus, RefreshCw, Save, Search, Sliders, Square, Terminal, Trash2, Undo2, Waves, Wrench, X, Zap } from 'lucide-react'
@@ -45,6 +45,7 @@ export type HardwareWorkspaceProps = {
   activeSurface?: ProjectSurface
   onSurfaceChange?: (surface: ProjectSurface) => void
   softwareToggleVisible?: boolean
+  initialPrompt?: string
   renderSoftwareSurface?: (ctx: {
     project: HardwareProject | null
     runtime: HardwareRuntime | null
@@ -109,6 +110,7 @@ const categoryNames: Record<string, string> = {
   boards: 'Microcontrollers', sensors: 'Sensors', displays: 'Displays', input: 'Inputs', output: 'Outputs',
   passive: 'Passives', analog: 'Analog', motors: 'Motors', communication: 'Communication', logic: 'Logic', other: 'Other components',
 }
+const categoryOrder = ['boards', 'input', 'output', 'sensors', 'displays', 'passive', 'analog', 'motors', 'communication', 'logic', 'other']
 
 type WorkspaceLayout = {
   sidebar: number; sidebarOpen: boolean
@@ -140,7 +142,7 @@ const readLayout = (): WorkspaceLayout => {
 
 const generatedPreviews = new Set(Object.keys(import.meta.glob('/public/component-previews/*.png')).map(path => path.split('/').pop()!.replace('.png', '')))
 
-function CatalogThumbnail({ type, name, thumbnail }: { type: string; name: string; thumbnail?: string }) {
+const CatalogThumbnail = memo(function CatalogThumbnail({ type, name, thumbnail }: { type: string; name: string; thumbnail?: string }) {
   const host = useRef<HTMLSpanElement>(null)
   const preview = thumbnail?.trim().startsWith('<svg') ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(thumbnail)}` : thumbnail || (generatedPreviews.has(type) ? `/component-previews/${type}.png` : `/component-svgs/${type}.svg`)
   const [imageFailed, setImageFailed] = useState(false)
@@ -168,9 +170,9 @@ function CatalogThumbnail({ type, name, thumbnail }: { type: string; name: strin
     return () => { active = false; cleanup?.(); container?.replaceChildren() }
   }, [imageFailed, type])
   return <span className="hw-catalog-art" aria-hidden="true">{!imageFailed ? <img src={preview} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span ref={host} className="hw-catalog-element"><Cpu size={22} /></span>}<span className="hw-thumbnail-name">{name}</span></span>
-}
+})
 
-export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeaderSlot, compileSource, viewerDirty = false, onPersistCompileSource, onProjectChange, schematicSlot, bench3dSlot, oscilloscopeSlot, analysisSlot, onRuntimeChange, onResultsChange, view, onViewChange, embedded = false, activeSurface = 'hardware', onSurfaceChange, softwareToggleVisible = false, renderSoftwareSurface }: HardwareWorkspaceProps) {
+export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeaderSlot, compileSource, viewerDirty = false, onPersistCompileSource, onProjectChange, schematicSlot, bench3dSlot, oscilloscopeSlot, analysisSlot, onRuntimeChange, onResultsChange, view, onViewChange, embedded = false, activeSurface = 'hardware', onSurfaceChange, softwareToggleVisible = false, initialPrompt, renderSoftwareSurface }: HardwareWorkspaceProps) {
   const { projectId } = useParams<{ projectId: string }>()
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [loadError, setLoadError] = useState('')
@@ -186,12 +188,14 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
   const draftRevision = useRef<number | null>(null)
   const [catalog, setCatalog] = useState<CatalogComponent[]>([])
   const [knownCatalog, setKnownCatalog] = useState<CatalogComponent[]>([])
+  const catalogFor = useCallback((part: HardwareComponent) => knownCatalog.find(item => catalogType(item) === part.type), [knownCatalog])
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState('')
   const [tab, setTab] = useState<WorkspaceTab>('circuit')
   const [dock, setDock] = useState<DockTab>('compiler')
   const [consoleOpen, setConsoleOpen] = useState(false)
   const [terminalSessionId, setTerminalSessionId] = useState<string | null>(null)
+  const autoOpenedPromptRef = useRef<string | null>(null)
   const [sketchOpen, setSketchOpen] = useState(false)
   const [scopeOpen, setScopeOpen] = useState(false)
   const [localView, setLocalView] = useState<HardwareWorkspaceView>('circuit')
@@ -222,10 +226,20 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
   // The session stays alive after the Terminal tab is closed.
   useEffect(() => {
     if (!loading || !projectId) return
-    let active = true
-    void startBackgroundTerminal(projectId).then(session => { if (active) setTerminalSessionId(session) }).catch(() => {})
-    return () => { active = false }
-  }, [loading, projectId])
+    // Always apply the session id when it resolves, even if a later refresh
+    // re-ran this effect while OpenCode was starting.
+    void startBackgroundTerminal(projectId, initialPrompt).then(setTerminalSessionId).catch(() => {})
+  }, [loading, projectId, initialPrompt])
+  // A landing-page prompt should land in an already-open terminal so the user
+  // can immediately watch (and resize/drag) the agent session.
+  useEffect(() => {
+    if (!loading || !projectId) return
+    const prompt = initialPrompt?.trim()
+    if (!prompt || autoOpenedPromptRef.current === prompt) return
+    autoOpenedPromptRef.current = prompt
+    setDock('terminal')
+    setConsoleOpen(true)
+  }, [loading, projectId, initialPrompt])
   useEffect(() => {
     const closeOnUnload = () => closeAllBackgroundTerminals()
     window.addEventListener('beforeunload', closeOnUnload)
@@ -255,12 +269,17 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
   const [spaceHeld, setSpaceHeld] = useState(false)
   const spaceHeldRef = useRef(false)
   const [cursorWorld, setCursorWorld] = useState<{ x: number; y: number } | null>(null)
+  const cursorFrame = useRef<number | null>(null)
+  const cursorPoint = useRef<{ x: number; y: number } | null>(null)
   const [hoveredPin, setHoveredPin] = useState<WireEndpoint | null>(null)
   const [hoveredWireId, setHoveredWireId] = useState<string | null>(null)
   const [dragPreview, setDragPreview] = useState<{ id: string; x: number; y: number } | null>(null)
   const dragCleanup = useRef<(() => void) | null>(null)
   const panCleanup = useRef<(() => void) | null>(null)
-  useEffect(() => () => { dragCleanup.current?.(); panCleanup.current?.() }, [projectId])
+  useEffect(() => () => {
+    dragCleanup.current?.(); panCleanup.current?.()
+    if (cursorFrame.current !== null) cancelAnimationFrame(cursorFrame.current)
+  }, [projectId])
   const [session, setSession] = useState(0)
   const [layout, setLayout] = useState<WorkspaceLayout>(readLayout)
   const [resizing, setResizing] = useState<'sidebar' | 'viewer' | 'catalogSplit' | 'dock' | null>(null)
@@ -318,7 +337,12 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
 
   const acceptProject = useCallback((next: HardwareProject, forceSource = false) => {
     const previous = projectRef.current
-    if (previous?.id === next.id && (previous.revision > next.revision || (!forceSource && JSON.stringify(previous) === JSON.stringify(next)))) return
+    // The 5 s poll normally returns an identical project. Those cheap identity
+    // fields are enough to detect that without stringifying the whole object.
+    if (previous?.id === next.id && (
+      previous.revision > next.revision ||
+      (!forceSource && previous.revision === next.revision && previous.updated_at === next.updated_at && previous.runtime_token === next.runtime_token)
+    )) return
     if (!next.runtime_token && previous?.id === next.id) next = { ...next, runtime_token: previous.runtime_token }
     runtimeRef.current?.updateProject(next)
     projectRef.current = next
@@ -454,7 +478,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
         if (active) setError(error instanceof Error ? error.message : 'Unable to read remote simulation results.')
       } finally { inFlight = false }
     }
-    const timer = setInterval(() => { void poll() }, 250)
+    const timer = setInterval(() => { void poll() }, 500)
     return () => { active = false; clearInterval(timer) }
   }, [project?.id, project?.board, results?.running])
   // Update LED elements when remote ESP32 GPIO state changes
@@ -670,7 +694,6 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
   const pinsChanged = useCallback((id: string, info: HardwarePin[]) => {
     setPins(previous => JSON.stringify(previous[id]) === JSON.stringify(info) ? previous : { ...previous, [id]: info })
   }, [])
-  const catalogFor = (part: HardwareComponent) => knownCatalog.find(item => catalogType(item) === part.type)
   const displayedPart = (part: HardwareComponent) => dragPreview?.id === part.id ? { ...part, x: dragPreview.x, y: dragPreview.y } : part
   const selectedIsBoard = selectedPart?.id === 'board' || (selectedPart && catalogFor(selectedPart)?.category === 'boards')
   const selectedDisplay = selectedPart && displayedPart(selectedPart)
@@ -707,6 +730,8 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
     const scrollLeft = viewport?.scrollLeft ?? 0
     const scrollTop = viewport?.scrollTop ?? 0
     let moved = false
+    let previewFrame: number | null = null
+    let pendingPreview: { id: string; x: number; y: number } | null = null
     const coordinates = (pointer: PointerEvent) => {
       const rawX = Math.max(0, part.x + (pointer.clientX - startX + (viewport?.scrollLeft ?? 0) - scrollLeft) / zoom)
       const rawY = Math.max(30, part.y + (pointer.clientY - startY + (viewport?.scrollTop ?? 0) - scrollTop) / zoom)
@@ -716,7 +741,13 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
         y: snapCoordinate(rawY, 10, shouldSnap),
       }
     }
+    const cancelPreviewFrame = () => {
+      if (previewFrame !== null) cancelAnimationFrame(previewFrame)
+      previewFrame = null
+      pendingPreview = null
+    }
     const cleanup = () => {
+      cancelPreviewFrame()
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
@@ -731,7 +762,12 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
         moved = true
         try { target.setPointerCapture(pointerId) } catch { /* synthetic pointer event */ }
       }
-      setDragPreview({ id: part.id, ...coordinates(pointer) })
+      pendingPreview = { id: part.id, ...coordinates(pointer) }
+      if (previewFrame !== null) return
+      previewFrame = requestAnimationFrame(() => {
+        previewFrame = null
+        if (pendingPreview) setDragPreview(pendingPreview)
+      })
     }
     const up = (pointer: PointerEvent) => {
       if (pointer.pointerId !== pointerId) return
@@ -836,7 +872,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
       viewport.scrollTop = anchored.scrollTop
     })
   }
-  const endpointOptions = project?.components.flatMap(part => catalogPins(catalogFor(part)).map(pin => ({ value: JSON.stringify({ component: part.id, pin }), label: `${part.id} · ${pin}` }))) ?? []
+  const endpointOptions = useMemo(() => project?.components.flatMap(part => catalogPins(catalogFor(part)).map(pin => ({ value: JSON.stringify({ component: part.id, pin }), label: `${part.id} · ${pin}` }))) ?? [], [project?.components, catalogFor])
   const pinPosition = (endpoint: WireEndpoint) => {
     const canonical = project?.components.find(part => part.id === endpoint.component)
     const part = canonical && displayedPart(canonical)
@@ -864,11 +900,8 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
       setWireStart(null)
     })
   }
-  const visibleCatalog = catalog.filter(item => visibleForBuilding(item, project?.board ?? 'unselected'))
-  const categories = [...new Set(visibleCatalog.map(item => item.category ?? 'other'))].sort((a, b) => {
-    const order = ['boards', 'input', 'output', 'sensors', 'displays', 'passive', 'analog', 'motors', 'communication', 'logic', 'other']
-    return order.indexOf(a) - order.indexOf(b)
-  })
+  const visibleCatalog = useMemo(() => catalog.filter(item => visibleForBuilding(item, project?.board ?? 'unselected')), [catalog, project?.board])
+  const categories = useMemo(() => [...new Set(visibleCatalog.map(item => item.category ?? 'other'))].sort((a, b) => categoryOrder.indexOf(a) - categoryOrder.indexOf(b)), [visibleCatalog])
   const selectedBoard = knownCatalog.find(item => catalogType(item) === project?.board)
   const remoteSimulation = isRemoteSimulationBoard(project?.board) && selectedBoard?.simulation === 'remote'
   const runBlocker = !project || project.board === 'unselected' ? 'Select a board before running a simulation.'
@@ -1245,12 +1278,23 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
                 const viewport = canvasViewport.current
                 if (!viewport) return
                 const rect = viewport.getBoundingClientRect()
-                setCursorWorld({
+                cursorPoint.current = {
                   x: (event.clientX - rect.left + viewport.scrollLeft) / zoom,
                   y: (event.clientY - rect.top + viewport.scrollTop) / zoom,
+                }
+                // Pointer events can fire several times per frame; only the last
+                // position needs to drive the rubber-band preview.
+                if (cursorFrame.current !== null) return
+                cursorFrame.current = requestAnimationFrame(() => {
+                  cursorFrame.current = null
+                  setCursorWorld(cursorPoint.current)
                 })
               }}
-              onPointerLeave={() => setCursorWorld(null)}
+              onPointerLeave={() => {
+                if (cursorFrame.current !== null) { cancelAnimationFrame(cursorFrame.current); cursorFrame.current = null }
+                cursorPoint.current = null
+                setCursorWorld(null)
+              }}
               onContextMenu={event => {
                 if (wireStart) {
                   event.preventDefault()

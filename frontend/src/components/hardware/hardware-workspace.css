@@ -250,3 +250,8 @@
 .hw-simple-terminal[data-active=false]{display:none}
 .hw-simple-terminal .xterm{height:100%;padding:4px 8px}
 .hw-simple-terminal .xterm-viewport{overflow-y:auto}
+.hw-terminal-shell{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;background:#000}
+.hw-terminal-shell[data-active=false]{display:none}
+.hw-terminal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;padding:4px 9px;border-bottom:1px solid #26282d;background:#111216;color:#8b8f99;font-size:9px;white-space:nowrap;overflow:hidden}
+.hw-terminal-head code{color:#a9cdf4;font:9px Consolas,monospace;overflow:hidden;text-overflow:ellipsis}
+.hw-terminal-shell .hw-simple-terminal{flex:1;min-height:0}

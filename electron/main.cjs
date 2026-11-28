@@ -1,0 +1,498 @@
+'use strict'
+/**
+ * Minimal Electron shell for wireup-mcp.
+ *
+ * Browser dev is untouched: Vite still owns http://127.0.0.1:5173 and proxies
+ * /api itself. In packaged mode the SPA is served from a loopback-only Node
+ * HTTP server (never file://) so BrowserRouter history and absolute /api paths
+ * work. That server also proxies /api* — WebSocket upgrades included — to the
+ * already-running backend.
+ */
+
+const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const fs = require('fs')
+const http = require('http')
+const path = require('path')
+
+const HOST = '127.0.0.1'
+const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.join(__dirname, '..')
+const IS_PROD = app.isPackaged || process.env.WIREUP_PROD === '1'
+const BACKEND_PORT = parsePort(process.env.BACKEND_PORT)
+const DIST_DIR = process.env.WIREUP_DIST_DIR
+  ? path.resolve(process.env.WIREUP_DIST_DIR)
+  : path.join(ROOT, 'frontend', 'dist')
+
+let mainWindow = null
+let localServer = null
+let localPort = 0
+
+const HOP_BY_HOP = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+])
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.uf2': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+}
+
+function parsePort(raw) {
+  const value = Number(raw)
+  return Number.isInteger(value) && value > 0 && value <= 65535 ? value : 8000
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[ch])
+}
+
+function backendPath(req) {
+  try {
+    const url = new URL(req.url, `http://${HOST}`)
+    return `${url.pathname}${url.search}`
+  } catch {
+    return req.url
+  }
+}
+
+function backendHeaders(headers, includeUpgrade) {
+  const out = {}
+  for (const [key, value] of Object.entries(headers || {})) {
+    const lower = key.toLowerCase()
+    if (lower === 'host') continue
+    if (!includeUpgrade && HOP_BY_HOP.has(lower)) continue
+    out[key] = value
+  }
+  out.host = `${HOST}:${BACKEND_PORT}`
+  return out
+}
+
+/** Health is a real HTTP probe, not just "a socket is listening". */
+function probeBackend(timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const req = http.get({
+      host: HOST,
+      port: BACKEND_PORT,
+      path: '/api/health',
+      timeout: timeoutMs,
+      headers: { accept: 'application/json' },
+    }, (res) => {
+      let body = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => {
+        if (body.length < 2048) body += chunk.slice(0, 2048 - body.length)
+      })
+      res.on('end', () => {
+        const status = res.statusCode || 0
+        finish({
+          up: status >= 200 && status < 300,
+          port: BACKEND_PORT,
+          status,
+          detail: body.trim().slice(0, 180) || `HTTP ${status}`,
+        })
+      })
+      res.on('error', () => finish({ up: false, port: BACKEND_PORT, status: res.statusCode || 0, detail: 'Health response was interrupted.' }))
+    })
+    req.on('timeout', () => {
+      req.destroy()
+      finish({ up: false, port: BACKEND_PORT, status: null, detail: `Timed out after ${timeoutMs} ms.` })
+    })
+    req.on('error', (error) => {
+      finish({ up: false, port: BACKEND_PORT, status: null, detail: error?.message || 'Connection failed.' })
+    })
+  })
+}
+
+function proxyHttpRequest(req, res) {
+  const upstream = http.request({
+    host: HOST,
+    port: BACKEND_PORT,
+    method: req.method,
+    path: backendPath(req),
+    headers: backendHeaders(req.headers, false),
+  }, (upstreamRes) => {
+    res.statusCode = upstreamRes.statusCode || 502
+    res.statusMessage = upstreamRes.statusMessage || ''
+    for (let i = 0; i < upstreamRes.rawHeaders.length; i += 2) {
+      const key = upstreamRes.rawHeaders[i]
+      const value = upstreamRes.rawHeaders[i + 1]
+      if (HOP_BY_HOP.has(key.toLowerCase())) continue
+      if (key.toLowerCase() === 'set-cookie') {
+        const previous = res.getHeader(key)
+        res.setHeader(key, previous ? [].concat(previous, value) : value)
+      } else {
+        res.setHeader(key, value)
+      }
+    }
+    upstreamRes.pipe(res)
+  })
+
+  upstream.on('error', (error) => {
+    if (res.headersSent || res.writableEnded) {
+      res.destroy()
+      return
+    }
+    const body = JSON.stringify({
+      error: 'wireup-mcp backend is unavailable',
+      port: BACKEND_PORT,
+      detail: error?.message || 'Connection failed.',
+    })
+    res.statusCode = 502
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Content-Length', Buffer.byteLength(body))
+    res.end(body)
+  })
+
+  req.on('aborted', () => upstream.destroy())
+  res.on('close', () => { if (!res.writableEnded) upstream.destroy() })
+  req.pipe(upstream)
+}
+
+function writeUpstreamResponseToSocket(socket, upstreamRes) {
+  if (socket.destroyed) return
+  let head = `HTTP/1.1 ${upstreamRes.statusCode || 502} ${upstreamRes.statusMessage || ''}\r\n`
+  for (let i = 0; i < upstreamRes.rawHeaders.length; i += 2) {
+    const key = upstreamRes.rawHeaders[i]
+    if (HOP_BY_HOP.has(key.toLowerCase())) continue
+    if (key.toLowerCase() === 'content-length') continue
+    head += `${key}: ${upstreamRes.rawHeaders[i + 1]}\r\n`
+  }
+  socket.write(`${head}\r\n`)
+  upstreamRes.pipe(socket)
+}
+
+function proxyUpgrade(req, socket, head) {
+  socket.pause()
+  const upstream = http.request({
+    host: HOST,
+    port: BACKEND_PORT,
+    method: req.method,
+    path: backendPath(req),
+    headers: backendHeaders(req.headers, true),
+  })
+
+  upstream.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
+    if (socket.destroyed) {
+      upstreamSocket.destroy()
+      return
+    }
+    let response = `HTTP/1.1 ${upstreamRes.statusCode || 101} ${upstreamRes.statusMessage || 'Switching Protocols'}\r\n`
+    for (let i = 0; i < upstreamRes.rawHeaders.length; i += 2) {
+      const key = upstreamRes.rawHeaders[i]
+      const lower = key.toLowerCase()
+      if (lower === 'content-length' || lower === 'transfer-encoding') continue
+      response += `${key}: ${upstreamRes.rawHeaders[i + 1]}\r\n`
+    }
+    socket.write(`${response}\r\n`)
+    if (upstreamHead?.length) socket.write(upstreamHead)
+    if (head?.length) upstreamSocket.write(head)
+    socket.resume()
+    upstreamSocket.pipe(socket)
+    socket.pipe(upstreamSocket)
+
+    socket.on('error', () => upstreamSocket.destroy())
+    upstreamSocket.on('error', () => socket.destroy())
+    socket.on('close', () => upstreamSocket.destroy())
+    upstreamSocket.on('close', () => socket.destroy())
+  })
+
+  upstream.on('response', (upstreamRes) => writeUpstreamResponseToSocket(socket, upstreamRes))
+  upstream.on('error', () => {
+    if (socket.destroyed) return
+    const body = JSON.stringify({ error: 'wireup-mcp backend is unavailable', port: BACKEND_PORT })
+    socket.end([
+      'HTTP/1.1 502 Bad Gateway',
+      'Content-Type: application/json; charset=utf-8',
+      `Content-Length: ${Buffer.byteLength(body)}`,
+      'Connection: close',
+      '',
+      body,
+    ].join('\r\n'))
+  })
+  socket.once('error', () => upstream.destroy())
+
+  if (head?.length) upstream.write(head)
+  upstream.end()
+}
+
+function serveFile(filePath, res) {
+  let stat
+  try {
+    stat = fs.statSync(filePath)
+  } catch {
+    return false
+  }
+  if (!stat.isFile()) return false
+  res.statusCode = 200
+  res.setHeader('Content-Type', MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream')
+  res.setHeader('Content-Length', stat.size)
+  res.setHeader('Cache-Control', path.basename(filePath) === 'index.html' ? 'no-store' : 'public, max-age=3600')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  fs.createReadStream(filePath).pipe(res)
+  return true
+}
+
+function errorPageHtml(health) {
+  const detail = health.detail ? escapeHtml(health.detail) : 'The health endpoint did not answer.'
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backend unavailable · WireUp MCP</title>
+<style>
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#0b0d12; color:#e6e8ee; font:15px/1.6 system-ui,sans-serif; }
+  main { max-width:560px; padding:32px; }
+  h1 { font-size:22px; margin:0 0 12px; }
+  code { color:#8ab4ff; }
+  pre { white-space:pre-wrap; word-break:break-word; padding:12px; border-radius:8px; background:#151924; color:#b9c2d0; }
+  button { margin-top:12px; padding:9px 16px; border:0; border-radius:8px; background:#3b6fe0; color:#fff; cursor:pointer; font:inherit; }
+  button:disabled { opacity:.6; cursor:default; }
+</style></head><body><main>
+  <h1>Backend is unavailable</h1>
+  <p>WireUp MCP needs its local backend at <code>${HOST}:${BACKEND_PORT}</code>. Start the backend, then retry.</p>
+  <pre id="detail">${detail}</pre>
+  <pre id="status"></pre>
+  <button id="retry" type="button">Retry</button>
+<script>
+  const button = document.getElementById('retry')
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    button.textContent = 'Checking…'
+    try {
+      const health = await window.wireupDesktop?.health?.()
+      if (health?.backend?.up) {
+        window.location.replace('/')
+        return
+      }
+      document.getElementById('status').textContent = health?.backend?.detail || 'Still unavailable.'
+    } catch (error) {
+      document.getElementById('status').textContent = String(error)
+    }
+    button.disabled = false
+    button.textContent = 'Retry'
+  })
+</script></main></body></html>`
+}
+
+async function sendErrorPage(res, health) {
+  const body = errorPageHtml(health || await probeBackend())
+  res.statusCode = 503
+  res.setHeader('Content-Type', 'text/html; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Content-Length', Buffer.byteLength(body))
+  res.end(body)
+}
+
+async function handleRequest(req, res) {
+  let pathname
+  try {
+    pathname = decodeURIComponent(new URL(req.url, `http://${HOST}`).pathname)
+  } catch {
+    res.statusCode = 400
+    res.end('Bad request.')
+    return
+  }
+
+  if (pathname === '/__wireup_backend_down') {
+    await sendErrorPage(res)
+    return
+  }
+  if (pathname === '/api' || pathname.startsWith('/api/')) {
+    proxyHttpRequest(req, res)
+    return
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.statusCode = 405
+    res.setHeader('Allow', 'GET, HEAD')
+    res.end('Method not allowed.')
+    return
+  }
+
+  const target = path.resolve(DIST_DIR, `.${pathname === '/' ? '/index.html' : pathname}`)
+  if (target !== DIST_DIR && !target.startsWith(DIST_DIR + path.sep)) {
+    res.statusCode = 403
+    res.end('Forbidden.')
+    return
+  }
+  if (serveFile(target, res)) return
+  // BrowserRouter history fallback: real routes have no file extensions.
+  if (!path.extname(pathname) && serveFile(path.join(DIST_DIR, 'index.html'), res)) return
+  res.statusCode = 404
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+  res.end('Not found.')
+}
+
+function startLocalServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      handleRequest(req, res).catch((error) => {
+        if (res.headersSent || res.writableEnded) return
+        res.statusCode = 500
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        res.end(`Local server error: ${error?.message || 'unknown error'}`)
+      })
+    })
+    server.on('upgrade', proxyUpgrade)
+    server.once('error', reject)
+    // Port 0: the OS picks a free loopback port. No LAN exposure, no collisions.
+    server.listen(0, HOST, () => {
+      const address = server.address()
+      localPort = typeof address === 'object' && address ? address.port : 0
+      localServer = server
+      resolve(localPort)
+    })
+  })
+}
+
+function isTrustedSender(event) {
+  const raw = event?.senderFrame?.url || event?.sender?.getURL?.() || ''
+  if (!raw) return false
+  try {
+    const url = new URL(raw)
+    return (url.protocol === 'http:' || url.protocol === 'https:')
+      && (url.hostname === HOST || url.hostname === 'localhost')
+  } catch {
+    return false
+  }
+}
+
+function loadDevWindow(win) {
+  const url = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173'
+  let attempts = 0
+  const load = () => {
+    if (win.isDestroyed()) return
+    win.loadURL(url).catch((error) => {
+      if (win.isDestroyed()) return
+      attempts += 1
+      if (attempts < 30) setTimeout(load, 1000)
+      else console.error(`[wireup-mcp] dev server ${url} never became reachable:`, error?.message || error)
+    })
+  }
+  load()
+}
+
+async function createWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show()
+    mainWindow.focus()
+    return mainWindow
+  }
+
+  const icon = path.join(ROOT, 'frontend', 'public', 'wireup-logo.png')
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    title: 'WireUp MCP',
+    backgroundColor: '#0b0d12',
+    icon: fs.existsSync(icon) ? icon : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {})
+    return { action: 'deny' }
+  })
+
+  if (!IS_PROD) {
+    loadDevWindow(mainWindow)
+    return mainWindow
+  }
+
+  const health = await probeBackend()
+  if (!health.up) {
+    console.warn(`[wireup-mcp] backend at ${HOST}:${BACKEND_PORT} is down: ${health.detail}`)
+  }
+  await startLocalServer()
+  if (!mainWindow.isDestroyed()) {
+    const origin = `http://${HOST}:${localPort}`
+    const url = health.up ? `${origin}/` : `${origin}/__wireup_backend_down?status=${health.status ?? 0}`
+    mainWindow.loadURL(url).catch((error) => {
+      console.error('[wireup-mcp] could not load the desktop window:', error?.message || error)
+    })
+  }
+  return mainWindow
+}
+
+ipcMain.handle('desktop:health', async (event) => {
+  if (!isTrustedSender(event)) return { backend: { up: false, port: BACKEND_PORT } }
+  const health = await probeBackend()
+  return {
+    appVersion: app.getVersion(),
+    electron: process.versions.electron,
+    node: process.version,
+    platform: `${process.platform}/${process.arch}`,
+    isPackaged: app.isPackaged,
+    mode: IS_PROD ? 'production' : 'development',
+    backend: health,
+    desktopServer: localServer ? { up: true, port: localPort } : null,
+  }
+})
+
+ipcMain.handle('desktop:open-external', async (event, url) => {
+  if (!isTrustedSender(event)) return { ok: false, error: 'Untrusted origin.' }
+  const value = String(url || '')
+  if (!/^https?:\/\//i.test(value)) return { ok: false, error: 'Only http(s) URLs are allowed.' }
+  await shell.openExternal(value)
+  return { ok: true }
+})
+
+app.whenReady().then(() => createWindow()).catch((error) => {
+  console.error('[wireup-mcp] startup failed:', error)
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
+
+app.on('activate', () => {
+  createWindow().catch((error) => console.error('[wireup-mcp] could not restore window:', error))
+})
+
+app.on('before-quit', () => {
+  if (localServer) {
+    localServer.close()
+    localServer = null
+  }
+})

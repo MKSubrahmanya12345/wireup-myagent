@@ -7,6 +7,8 @@ dist/
 **/dist/
 build/
 **/build/
+# electron-builder output (packaged app, installers, unpacked binaries)
+release/
 *.tsbuildinfo
 *.tsbuildinfo.*
 

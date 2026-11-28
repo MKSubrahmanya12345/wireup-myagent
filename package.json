@@ -1,0 +1,26 @@
+{
+  "name": "wireup-mcp-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron wrapper for the wireup-mcp 2D hardware simulator",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "installer": "electron installer --no-sandbox",
+    "installer:build": "bash scripts/build-installer-tarball.sh",
+    "installer:build:windows": "bash scripts/build-installer-windows.sh",
+    "electron": "electron .",
+    "electron:dev": "concurrently -k -n vite,electron -c cyan,green \"npm --prefix frontend run dev\" \"wait-on --timeout 60000 http://127.0.0.1:5173 && electron .\"",
+    "electron:build": "npm --prefix frontend run build && node -e \"process.env.WIREUP_PROD='1';const r=require('child_process').spawnSync(require('electron'),[],{stdio:'inherit',env:process.env});process.exit(r.status==null?1:r.status)\"",
+    "desktop:dist": "npm --prefix frontend run build && electron-builder --config electron/builder.config.cjs"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "electron": "^45.2.3",
+    "electron-builder": "^25.1.8",
+    "wait-on": "^9.5.1"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}
