@@ -15,7 +15,7 @@
  */
 
 const { app, BrowserWindow, ipcMain, shell } = require('electron')
-const { spawn } = require('child_process')
+const { spawn, spawnSync } = require('child_process')
 const fs = require('fs')
 const http = require('http')
 const path = require('path')
@@ -41,24 +41,123 @@ let lastBackendHealth = null
 const BACKEND_START_ATTEMPTS = 90
 const BACKEND_START_DELAY_MS = 1000
 
-// Locate the backend interpreter and its working directory from the install
-// layout the launcher wrote into env.cmd/env.sh (WIREUP_INSTALL_DIR).
-function backendLaunch() {
-  const installDir = process.env.WIREUP_INSTALL_DIR
+function isWindows() { return process.platform === 'win32' }
+
+function pythonInVenv(venvDir) {
+  return isWindows()
+    ? path.join(venvDir, 'Scripts', 'python.exe')
+    : path.join(venvDir, 'bin', 'python')
+}
+
+function installDir() {
+  return process.env.WIREUP_INSTALL_DIR
     ? path.resolve(process.env.WIREUP_INSTALL_DIR)
-    : path.join(app.getAppPath(), '..')
-  const isWindows = process.platform === 'win32'
-  const python = isWindows
-    ? path.join(installDir, 'python-runtime', 'python.exe')
-    : path.join(installDir, 'backend', '.venv', 'bin', 'python')
-  const cwd = path.join(installDir, 'python')
-  return { installDir, python, cwd }
+    : (app.isPackaged ? path.dirname(ROOT) : ROOT)
+}
+
+// The backend can live in one of three layouts. Prefer the installer layout,
+// then a bare electron-builder dist (backend source in resources/app with a
+// venv under userData), then a plain checkout. The last resort is the system
+// interpreter so `npm run electron` works after a normal `npm run backend`.
+function backendLayouts() {
+  const layouts = []
+  if (process.env.WIREUP_INSTALL_DIR) {
+    const dir = path.resolve(process.env.WIREUP_INSTALL_DIR)
+    const venvDir = isWindows() ? path.join(dir, 'python-runtime') : path.join(dir, 'backend', '.venv')
+    layouts.push({
+      name: 'installed',
+      python: isWindows() ? path.join(venvDir, 'python.exe') : pythonInVenv(venvDir),
+      venvDir,
+      cwd: path.join(dir, 'python'),
+      pythonPath: path.join(dir, 'python'),
+      requirements: path.join(dir, 'python', 'backend', 'requirements.txt'),
+      wheels: path.join(dir, 'wheels'),
+      bootstrap: !isWindows(),
+    })
+  }
+  if (app.isPackaged) {
+    const venvDir = path.join(app.getPath('userData'), 'backend-venv')
+    layouts.push({
+      name: 'packaged',
+      python: pythonInVenv(venvDir),
+      venvDir,
+      cwd: ROOT,
+      pythonPath: ROOT,
+      requirements: path.join(ROOT, 'backend', 'requirements.txt'),
+      wheels: path.join(ROOT, 'wheels'),
+      bootstrap: true,
+    })
+  }
+  const checkoutVenv = path.join(ROOT, '.venv')
+  layouts.push({
+    name: 'checkout',
+    python: pythonInVenv(checkoutVenv),
+    venvDir: checkoutVenv,
+    cwd: ROOT,
+    pythonPath: ROOT,
+    requirements: path.join(ROOT, 'backend', 'requirements.txt'),
+    wheels: path.join(ROOT, 'wheels'),
+    // `npm run backend` owns the checkout venv. In dev we fall straight to
+    // system Python instead of running a slow pip install on UI startup.
+    bootstrap: false,
+  })
+  layouts.push({
+    name: 'system',
+    python: isWindows() ? 'python.exe' : 'python3',
+    cwd: ROOT,
+    pythonPath: ROOT,
+    requirements: path.join(ROOT, 'backend', 'requirements.txt'),
+    wheels: path.join(ROOT, 'wheels'),
+    bare: true,
+  })
+  return layouts
+}
+
+// Create a missing venv from the shipped requirements (offline wheels when
+// present, PyPI otherwise). This also repairs a half-finished install without
+// asking the user to run a separate command.
+function bootstrapBackendEnv(layout, log) {
+  if (!layout.bootstrap || !layout.venvDir || !fs.existsSync(layout.requirements || '')) return false
+  const systemPython = isWindows() ? 'python.exe' : 'python3'
+  let result = spawnSync(systemPython, ['-m', 'venv', layout.venvDir], { windowsHide: true, encoding: 'utf8', timeout: 120000 })
+  if (result.error || result.status !== 0) {
+    log(`could not create venv at ${layout.venvDir}: ${result.stderr?.trim() || result.error?.message || result.status}`)
+    return false
+  }
+  const useWheels = layout.wheels && fs.existsSync(layout.wheels)
+  const args = useWheels
+    ? ['-m', 'pip', 'install', '--no-index', '--find-links', layout.wheels, '-r', layout.requirements]
+    : ['-m', 'pip', 'install', '-r', layout.requirements]
+  result = spawnSync(layout.python, args, { windowsHide: true, encoding: 'utf8', timeout: 300000 })
+  if (result.error || result.status !== 0) {
+    log(`could not install backend requirements: ${result.stderr?.trim() || result.error?.message || result.status}`)
+    return false
+  }
+  return fs.existsSync(layout.python)
+}
+
+function resolveBackendLayout(log) {
+  const layouts = backendLayouts()
+  // An existing venv wins: installed layout first, then bare dist, then checkout.
+  const ready = layouts.find(l => !l.bare && fs.existsSync(l.python))
+  if (ready) return ready
+  // A missing venv is bootstrapped before the PATH fallback, otherwise a bare
+  // dist would silently run against a system Python without the backend deps.
+  for (const layout of layouts) {
+    if (layout.bare || fs.existsSync(layout.python)) continue
+    log(`creating backend environment for ${layout.name} at ${layout.venvDir}`)
+    if (bootstrapBackendEnv(layout, log)) return layout
+  }
+  // Last resort: a system interpreter on PATH (dev checkouts with no venv).
+  const system = layouts.find(l => l.bare)
+  if (system && looksExecutable(system.python)) return system
+  return system || layouts[layouts.length - 1]
 }
 
 function backendLogFile() {
   const dir = process.env.WIREUP_DATA_DIR
     ? path.resolve(process.env.WIREUP_DATA_DIR)
-    : path.join(backendLaunch().installDir, 'logs')
+    : (app.isPackaged ? app.getPath('userData') : path.join(installDir(), 'logs'))
   return path.join(dir, 'backend.log')
 }
 
@@ -74,35 +173,38 @@ function startBackend() {
   backendExited = false
   backendExitCode = null
   backendLog = []
-  const { installDir, python, cwd } = backendLaunch()
   const logFile = backendLogFile()
   try { fs.mkdirSync(path.dirname(logFile), { recursive: true }) } catch {}
-  try { fs.writeFileSync(logFile, `[wireup-mcp] starting backend ${python} (cwd ${cwd}, port ${BACKEND_PORT})\n`) } catch {}
-  console.log(`[wireup-mcp] starting backend: ${python} (cwd ${cwd}, port ${BACKEND_PORT})`)
+  const appendLog = (line) => {
+    backendLog.push(line)
+    if (backendLog.length > 400) backendLog.shift()
+    try { fs.appendFileSync(logFile, line + '\n') } catch {}
+  }
+  const logLine = (line) => { appendLog(line); console.log(`[wireup-mcp] ${line}`) }
+  try { fs.writeFileSync(logFile, `[wireup-mcp] starting backend\n`) } catch {}
 
-  // Fallback chain: bundled interpreter first, then the launcher env, then PATH.
-  const candidates = [python]
-  if (process.env.PYTHON) candidates.push(process.env.PYTHON)
-  candidates.push(isWindows() ? 'python.exe' : 'python3')
-  const chosen = candidates.find((candidate) => candidate === python || (candidate !== python && looksExecutable(candidate)))
-  const interpreter = chosen || python
+  const layout = resolveBackendLayout(logLine)
+  const { python, cwd, pythonPath } = layout
+  const interpreter = fs.existsSync(python) || looksExecutable(python) ? python : null
   backendStartError = null
-  if (!fs.existsSync(interpreter)) {
-    backendStartError = `Backend interpreter not found at ${interpreter}`
-    console.warn(`[wireup-mcp] ${backendStartError}`)
-    try { fs.appendFileSync(logFile, `[wireup-mcp] ${backendStartError}\n`) } catch {}
+  if (!interpreter) {
+    backendStartError = `Backend interpreter not found (tried ${python})`
+    logLine(backendStartError)
     return null
   }
+  logLine(`starting backend ${interpreter} from ${layout.name} (cwd ${cwd}, port ${BACKEND_PORT})`)
 
   const child = spawn(interpreter, ['-m', 'backend.run'], {
     cwd,
     env: {
       ...process.env,
-      WIREUP_PROD: '1',
+      WIREUP_PROD: IS_PROD ? '1' : (process.env.WIREUP_PROD || '0'),
       BACKEND_PORT: String(BACKEND_PORT),
+      // Never leave a reloader child behind when this app quits.
+      WIREUP_NO_RELOAD: '1',
       // Explicitly ensure the backend package is importable even if the
       // launcher env didn't carry PYTHONPATH through.
-      PYTHONPATH: [process.env.PYTHONPATH, path.join(installDir, 'python')].filter(Boolean).join(path.delimiter),
+      PYTHONPATH: [pythonPath, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
     },
     // No `detached` on Windows: `detached: true` with piped stdio is a known
     // reliability pitfall there and left the backend unreachable (ECONNREFUSED).
@@ -111,11 +213,6 @@ function startBackend() {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })
-  const appendLog = (line) => {
-    backendLog.push(line)
-    if (backendLog.length > 400) backendLog.shift()
-    try { fs.appendFileSync(logFile, line + '\n') } catch {}
-  }
   const capture = (stream, isErr) => {
     stream.setEncoding('utf8')
     let buf = ''
@@ -145,8 +242,12 @@ function startBackend() {
   capture(child.stdout, false)
   capture(child.stderr, true)
   child.on('error', (error) => {
-    const msg = `[wireup-mcp] failed to start backend: ${error?.message || error}`
-    console.error(msg)
+    const msg = `failed to start backend: ${error?.message || error}`
+    backendStartError = msg
+    backendExited = true
+    backendExitCode = -1
+    if (backendProcess === child) backendProcess = null
+    console.error(`[wireup-mcp] ${msg}`)
     appendLog(msg)
   })
   child.on('exit', (code) => {
@@ -160,8 +261,6 @@ function startBackend() {
   backendProcess = child
   return child
 }
-
-function isWindows() { return process.platform === 'win32' }
 
 function looksExecutable(candidate) {
   try {
@@ -197,7 +296,7 @@ function backendFailureDetail() {
 async function waitForBackend(timeoutMs = BACKEND_START_ATTEMPTS * BACKEND_START_DELAY_MS) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (backendExited && backendExitCode !== null && backendExitCode !== 0) {
+    if (backendExited) {
       return { up: false, port: BACKEND_PORT, status: null, detail: backendFailureDetail() }
     }
     const health = await probeBackend(1500)
@@ -594,6 +693,18 @@ function loadDevWindow(win) {
   load()
 }
 
+// Reuse an already-running backend when present; otherwise start one and wait
+// for a real HTTP health answer. The timeout is short in dev so a broken
+// backend never holds the Vite UI hostage.
+async function ensureBackend(timeoutMs) {
+  let health = await probeBackend(1500)
+  if (health.up) return health
+  console.warn(`[wireup-mcp] backend at ${HOST}:${BACKEND_PORT} is down (${health.detail}); starting it…`)
+  startBackend()
+  health = await waitForBackend(timeoutMs)
+  return health
+}
+
 async function createWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.show()
@@ -621,25 +732,22 @@ async function createWindow() {
     return { action: 'deny' }
   })
 
-  if (!IS_PROD) {
-    loadDevWindow(mainWindow)
-    return mainWindow
-  }
-
-  // Ensure the backend is up: if it isn't already answering, start it here
-  // (hidden, as a child of this app) and wait for /api/health before showing
-  // the window — so the user never lands on "backend unavailable".
-  let health = await probeBackend(1500)
-  if (!health.up) {
-    console.warn(`[wireup-mcp] backend at ${HOST}:${BACKEND_PORT} is down (${health.detail}); starting it…`)
-    startBackend()
-    health = await waitForBackend()
-  }
+  // Both dev and packaged modes now ensure a backend: dev uses the checkout
+  // venv (or system Python), packaged modes use the installer/bundled layout.
+  const health = await ensureBackend(IS_PROD ? undefined : 20000)
   if (!health.up) {
     // Keep the detailed failure (backend stderr / exit reason) so the error
     // page can show the real cause instead of a bare ECONNREFUSED.
     lastBackendHealth = health
     console.warn(`[wireup-mcp] backend still unavailable after startup wait: ${health.detail}`)
+  }
+
+  if (!IS_PROD) {
+    // Dev must never sit on a dead backend for the full production timeout.
+    // The Vite UI still loads; the warning above explains why API calls fail.
+    if (!health.up) console.warn('[wireup-mcp] dev mode: loading the Vite UI anyway without a healthy backend.')
+    loadDevWindow(mainWindow)
+    return mainWindow
   }
   await startLocalServer()
   if (!mainWindow.isDestroyed()) {

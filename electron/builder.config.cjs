@@ -23,6 +23,13 @@ module.exports = {
   extraResources: [
     { from: 'frontend/dist', to: 'app/frontend/dist' },
     { from: 'frontend/public/wireup-logo.png', to: 'app/frontend/public/wireup-logo.png' },
+    // A bare dist can then start the backend directly (the installer layout is
+    // still preferred). Keep tests/local generated data out of the payload.
+    {
+      from: 'backend',
+      to: 'app/backend',
+      filter: ['**/*', '!tests/**', '!data/**', '!**/__pycache__/**'],
+    },
   ],
   asar: true,
   npmRebuild: false,

@@ -30,11 +30,11 @@ projects, compilation and simulation; the frontend is only the 2D surface.
 
 ## Electron (desktop)
 
-The Electron window expects the backend from this repo on `127.0.0.1:${BACKEND_PORT:-8000}`.
+The Electron window ensures a backend on `127.0.0.1:${BACKEND_PORT:-8000}` before loading: it reuses one that is already running, otherwise starts one from the repo `.venv` (dev), the installer layout, or a venv under Electron's user data (bare dist). A missing venv is created from `backend/requirements.txt` (offline wheels when bundled).
 
 ```bash
 npm install                 # root dev dependencies: electron, electron-builder, concurrently, wait-on
-npm run electron:dev        # Vite dev server on 5173 + Electron
+npm run electron:dev        # Vite dev server on 5173 + Electron (backend auto-starts)
 npm run electron            # Electron only (expects the dev server on 5173)
 npm run electron:build      # build frontend, then run Electron in packaged mode locally
 npm run desktop:dist        # build frontend and produce installers in release/

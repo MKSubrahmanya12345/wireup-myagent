@@ -143,6 +143,10 @@ async function dirContentHash(dir, skip = []) {
 // the built SPA), skipping the large Electron runtime binaries so this is fast.
 async function appCodeMatches(installedApp, payloadApp) {
   if (!exists(payloadApp) || !exists(installedApp)) return false
+  const binary = IS_WINDOWS ? 'wireup-mcp.exe' : 'wireup-mcp'
+  // A half-installed app can still contain app.asar/frontend while the
+  // executable is gone; that must never be treated as "already installed".
+  if (!exists(path.join(payloadApp, binary)) || !exists(path.join(installedApp, binary))) return false
   const crypto = require('crypto')
   const hash = crypto.createHash('sha256')
   const asar = path.join(payloadApp, 'app.asar')
@@ -185,7 +189,10 @@ function sourceLayout() {
   ])
   const python = firstExisting([
     path.join(base, 'python'),
-    path.resolve(root, '..', 'wireup'),
+    // Tarball: the staged payload above wins. `npm run installer` from a
+    // checkout: root is the repo root, which contains backend/ directly.
+    // The parent directory (or a legacy sibling `wireup/`) does not.
+    root,
   ])
   const wheels = firstExisting([
     path.join(base, 'wheels'),
@@ -363,7 +370,19 @@ async function copyTree(source, destination, ignore = []) {
   if (!source) throw new Error(`Missing staged source: ${source}`)
   await fsp.mkdir(destination, { recursive: true })
 
-  if (IS_WINDOWS) {
+  if (ignore.length) {
+    // Filter BEFORE copying: a checkout's .git objects are read-only, so
+    // copying first and deleting afterwards fails on a normal user install.
+    const blocked = new Set(ignore)
+    await fsp.cp(source, destination, {
+      recursive: true,
+      force: true,
+      filter: (entry) => {
+        const rel = path.relative(source, entry)
+        return !rel.split(path.sep).some(part => blocked.has(part))
+      },
+    })
+  } else if (IS_WINDOWS) {
     // robocopy returns 1 when it copies files, which is a success.
     try {
       await execFileAsync('robocopy', [
@@ -546,7 +565,20 @@ function launcherContent(installDir) {
   if (IS_WINDOWS) {
     return `@echo off
 setlocal
+if not exist "${installDir}\\env.cmd" (
+  echo WireUp configuration is missing. Re-run the installer to repair the installation. 1>&2
+  exit /b 1
+)
 call "${installDir}\\env.cmd"
+
+if not exist "%WIREUP_INSTALL_DIR%\\app\\wireup-mcp.exe" (
+  echo WireUp app binary is missing. Re-run the installer to repair the installation. 1>&2
+  exit /b 1
+)
+if not exist "%WIREUP_INSTALL_DIR%\\python-runtime\\python.exe" (
+  echo WireUp Python runtime is missing. Re-run the installer to repair the installation. 1>&2
+  exit /b 1
+)
 
 if not exist "%WIREUP_PROJECTS_DIR%" mkdir "%WIREUP_PROJECTS_DIR%"
 if not exist "%WIREUP_DATA_DIR%" mkdir "%WIREUP_DATA_DIR%"
@@ -565,8 +597,19 @@ endlocal
 set -euo pipefail
 
 INSTALL_DIR=${shellQuote(installDir)}
+fail() {
+  echo "WireUp: $1. Re-run the installer to repair the installation." >&2
+  exit 1
+}
+
+[[ -f "$INSTALL_DIR/env.sh" ]] || fail "configuration is missing"
 # shellcheck disable=SC1091
 source "$INSTALL_DIR/env.sh"
+
+# Fail loudly before launching anything: a half-installed directory otherwise
+# produces a bare "No such file" / backend ECONNREFUSED with no clue how to fix.
+[[ -x "$INSTALL_DIR/app/wireup-mcp" ]] || fail "app binary is missing"
+[[ -x "$INSTALL_DIR/backend/.venv/bin/python" ]] || fail "Python environment is missing"
 
 mkdir -p "$WIREUP_PROJECTS_DIR" "$WIREUP_DATA_DIR"
 
@@ -575,7 +618,7 @@ cd "$INSTALL_DIR/python"
 # The Electron app starts the backend itself (as a detached child) and
 # health-checks it with Node's HTTP client — no curl, no background shell
 # job to manage or clean up.
-exec env WIREUP_PROD=1 BACKEND_PORT="$BACKEND_PORT" "${installDir}/app/wireup-mcp" "$@"
+exec env WIREUP_PROD=1 BACKEND_PORT="$BACKEND_PORT" "$INSTALL_DIR/app/wireup-mcp" "$@"
 `
 }
 
@@ -616,6 +659,29 @@ async function createWindowsShortcut(installDir, send) {
     '',
   ].join('\r\n')
   await runCommand('powershell.exe', ['-NoProfile', '-Command', script], {}, send, 'Start menu shortcut')
+}
+
+// Keep ~/.local/bin/wireup pointed at the launcher we just wrote. Older
+// installers left a symlink to a version directory that later got deleted,
+// which made `wireup` fail before Electron ever started.
+async function ensureUserBinLink(installDir, launcherName, send) {
+  if (IS_WINDOWS) return
+  const binDir = path.join(os.homedir(), '.local', 'bin')
+  await ensureDir(binDir)
+  const link = path.join(binDir, 'wireup')
+  const target = path.join(installDir, 'bin', launcherName)
+  try {
+    const current = await fsp.readlink(link).catch(() => null)
+    if (current === target) return
+    await fsp.rm(link, { force: true })
+    await fsp.symlink(target, link)
+  } catch (error) {
+    emit(send, 'log', {
+      level: 'warn',
+      line: `Could not update ${link}: ${error.message}. Add ${target} to PATH instead.`,
+      step: 'Verifying installation',
+    })
+  }
 }
 
 async function arduinoList(cli, env, kind) {
@@ -730,6 +796,7 @@ async function install(options, send) {
   for (const library of ARDUINO_LIBRARIES) plan.push(`Arduino library ${library}`)
   if (!IS_WINDOWS) plan.push('Configuring serial access')
   plan.push('Initializing database and login keys')
+  plan.push('Verifying installation')
   emit(send, 'plan', { steps: plan })
   const envName = IS_WINDOWS ? 'env.cmd' : 'env.sh'
   const launcherName = IS_WINDOWS ? 'wireup.cmd' : 'wireup'
@@ -772,9 +839,17 @@ async function install(options, send) {
     }
   })
 
+  const bundledToolNames = IS_WINDOWS
+    ? ['arduino-cli.exe', 'opencode.exe']
+    : ['arduino-cli', 'opencode', 'qemu-system-xtensa']
+  // Do not treat a partially populated bin/ as done: every tool that was
+  // actually bundled must be present before this component can be skipped.
+  const toolBundled = name => name === 'qemu-system-xtensa'
+    ? Boolean(layout.qemu)
+    : Boolean(layout.bin) && exists(path.join(layout.bin, name))
   await componentStep(send, installDir, 'Installing bundled tools', 'tools', {
     purge: [path.join(installDir, 'bin')],
-    done: () => exists(path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')),
+    done: () => bundledToolNames.every(name => !toolBundled(name) || exists(path.join(installDir, 'bin', name))),
   }, async () => {
     const toolSources = IS_WINDOWS ? {
       'arduino-cli.exe': path.join(layout.bin || '', 'arduino-cli.exe'),
@@ -802,7 +877,9 @@ async function install(options, send) {
     // DATABASE_URL and the rest without needing env.cmd/env.sh sourced.
     await ensureDir(path.join(installDir, 'python'))
     await fsp.writeFile(path.join(installDir, 'python', '.env'), dotenvContent(env), { mode: 0o600 })
-    await fsp.writeFile(path.join(installDir, 'bin', launcherName), launcherContent(installDir), { mode: 0o755 })
+    const launcher = path.join(installDir, 'bin', launcherName)
+    await fsp.writeFile(launcher, launcherContent(installDir), { mode: 0o755 })
+    if (!IS_WINDOWS) await fsp.chmod(launcher, 0o755)
     await fsp.writeFile(secretsFile, `${JSON.stringify({
       app: APP_NAME,
       version: 1,
@@ -933,6 +1010,20 @@ async function install(options, send) {
 
   await step(send, 'Initializing database and login keys', async () => {
     await initializeDatabase(python, normalized, env, send)
+  })
+
+  await step(send, 'Verifying installation', async () => {
+    const required = [
+      ['launcher', path.join(installDir, 'bin', launcherName)],
+      ['app binary', appBinary],
+      ['Python interpreter', python],
+    ]
+    const missing = required.filter(([, target]) => !exists(target)).map(([label]) => label)
+    if (missing.length) {
+      throw new Error(`Installation verification failed: missing ${missing.join(', ')}. Re-run the installer.`)
+    }
+    // Repair any stale ~/.local/bin/wireup symlink left by an older install.
+    await ensureUserBinLink(installDir, launcherName, send)
   })
 
   emit(send, 'complete', {

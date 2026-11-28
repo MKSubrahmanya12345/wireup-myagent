@@ -43,7 +43,14 @@ def main():
     # worker: the runtime WebSocket was dropped and RuntimeBridge.sessions — which only
     # live in memory — were wiped, so a pending run_simulation failed with 503 and the
     # workspace looked like it simply would not run. Keep reload for local development.
-    reload = not windows and not production and not hosted
+    # The desktop app starts its own backend child and kills it on quit; a
+    # reloader would fork a second child that outlives that cleanup.
+    reload = (
+        not windows
+        and not production
+        and not hosted
+        and os.getenv('WIREUP_NO_RELOAD', '').strip().lower() not in {'1', 'true', 'yes'}
+    )
     # Watchfiles uses a Selector loop on Windows, so reload must remain disabled there.
     uvicorn.run('backend.app:app', host=host, port=port,
                 loop='backend.run:compiler_loop' if windows else 'auto',
