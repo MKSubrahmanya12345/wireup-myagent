@@ -109,6 +109,63 @@ function firstExisting(candidates) {
   return candidates.find(candidate => candidate && exists(candidate)) || null
 }
 
+// SHA-256 over the contents of a directory (files only, sorted, names
+// included). Used to detect whether the installed app/backend code still
+// matches the payload, so re-running the installer over an older version
+// actually refreshes the code instead of skipping it.
+async function dirContentHash(dir, skip = []) {
+  const crypto = require('crypto')
+  const hash = crypto.createHash('sha256')
+  const files = []
+  async function walk(d) {
+    let entries
+    try { entries = await fsp.readdir(d, { withFileTypes: true }) } catch { return }
+    for (const e of entries) {
+      if (skip.includes(e.name)) continue
+      const full = path.join(d, e.name)
+      if (e.isDirectory()) await walk(full)
+      else if (e.isFile()) files.push(full)
+    }
+  }
+  await walk(dir)
+  files.sort()
+  for (const f of files) {
+    hash.update(path.relative(dir, f))
+    hash.update('\0')
+    hash.update(await fsp.readFile(f))
+    hash.update('\0')
+  }
+  return hash.digest('hex')
+}
+
+// Does the installed app still match the payload app? Hashes the code-bearing
+// parts only (app.asar holds electron/main.cjs; resources/app/frontend holds
+// the built SPA), skipping the large Electron runtime binaries so this is fast.
+async function appCodeMatches(installedApp, payloadApp) {
+  if (!exists(payloadApp) || !exists(installedApp)) return false
+  const crypto = require('crypto')
+  const hash = crypto.createHash('sha256')
+  const asar = path.join(payloadApp, 'app.asar')
+  if (exists(asar)) hash.update('asar\0' + await fsp.readFile(asar) + '\0')
+  const frontend = path.join(payloadApp, 'resources', 'app', 'frontend')
+  if (exists(frontend)) hash.update('fe\0' + await dirContentHash(frontend) + '\0')
+  const payload = hash.digest('hex')
+
+  const hash2 = crypto.createHash('sha256')
+  const asar2 = path.join(installedApp, 'app.asar')
+  if (exists(asar2)) hash2.update('asar\0' + await fsp.readFile(asar2) + '\0')
+  const frontend2 = path.join(installedApp, 'resources', 'app', 'frontend')
+  if (exists(frontend2)) hash2.update('fe\0' + await dirContentHash(frontend2) + '\0')
+  const installed = hash2.digest('hex')
+  return payload === installed
+}
+
+// Does the installed backend source still match the payload backend source?
+async function backendCodeMatches(installedBackend, payloadBackend) {
+  if (!exists(payloadBackend) || !exists(installedBackend)) return false
+  return dirContentHash(payloadBackend) === dirContentHash(installedBackend)
+}
+
 function tarRoot() {
   return path.resolve(__dirname, '..')
 }
@@ -677,14 +734,21 @@ async function install(options, send) {
 
   await componentStep(send, installDir, 'Installing WireUp desktop app', 'app', {
     purge: [path.join(installDir, 'app')],
-    done: () => exists(appBinary),
+    // Reinstall whenever the installed app code differs from the payload, so
+    // running the installer over an older version actually updates it instead
+    // of skipping (the old `exists(appBinary)` check left stale code behind).
+    done: () => appCodeMatches(path.join(installDir, 'app'), layout.app),
   }, async () => {
     await copyTree(layout.app, path.join(installDir, 'app'))
   })
 
   await componentStep(send, installDir, 'Installing Python backend', 'backend', {
     purge: [path.join(installDir, 'python'), path.join(installDir, 'wheels')],
-    done: () => exists(path.join(installDir, 'python', 'backend')),
+    // Same principle: refresh backend source when the payload changed.
+    done: () => backendCodeMatches(
+      path.join(installDir, 'python', 'backend'),
+      path.join(layout.python, 'backend'),
+    ),
   }, async () => {
     await copyTree(layout.python, path.join(installDir, 'python'), [
       '.venv', 'node_modules', '__pycache__', 'tests', '.git',
