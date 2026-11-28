@@ -161,7 +161,13 @@ h2 { font-size: 21px; }
   color: var(--text);
   font: 12px/1.4 var(--mono);
 }
-.field input:focus { box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.1); }
+.field input:focus {
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.12);
+}
+.field input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
 
 .check {
   display: flex;
@@ -231,6 +237,74 @@ h2 { font-size: 21px; }
 }
 
 .progress-detail { margin: 0 0 12px; font-size: 13px; font-weight: 700; }
+
+.step-box {
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #fff;
+  margin-bottom: 12px;
+}
+
+.step-head {
+  padding: 7px 11px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--header);
+  font: 700 10px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.step-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font: 12px/1.4 var(--mono);
+}
+
+.step-row.pending { color: var(--muted); }
+.step-row.running { background: #eef6ee; color: #1B6B3A; font-weight: 700; }
+.step-row.done { color: #1B6B3A; }
+.step-row.error { background: #fdecea; color: #B42318; font-weight: 700; }
+
+.step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1.5px solid currentColor;
+}
+
+.step-row.done .step-dot { background: #1B6B3A; color: #fff; border-color: #1B6B3A; }
+.step-row.error .step-dot { background: #B42318; color: #fff; border-color: #B42318; }
+.step-row.running .step-dot {
+  color: #1B6B3A;
+  animation: step-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes step-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.7; }
+}
+
+.step-label { overflow-wrap: anywhere; }
+.step-label.current { font-weight: 700; }
 
 .log-box {
   overflow: hidden;
@@ -323,19 +397,32 @@ h2 { font-size: 21px; }
 .spacer { margin-left: auto; }
 
 .button {
-  padding: 9px 14px;
+  /* Apple HIG: hit region at least 44x44 pt so every control is easy to select. */
+  min-height: 44px;
+  padding: 9px 18px;
   border: 2px solid var(--ink);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--paper);
   color: var(--text);
-  font: 700 12px/1 var(--mono);
+  font: 700 13px/1 var(--mono);
   box-shadow: 3px 3px 0 0 var(--ink);
+  transition: transform 0.05s ease, background 0.12s ease, box-shadow 0.05s ease;
 }
 .button:hover { background: #fff; }
+/* Apple HIG: always include a press state so the button feels responsive. */
+.button:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 0 var(--ink);
+}
+.button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
 .button:disabled { opacity: 0.55; cursor: not-allowed; }
-.button.small { padding: 7px 9px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
+.button:disabled:active { transform: none; box-shadow: 3px 3px 0 0 var(--ink); }
+.button.small { padding: 7px 12px; min-height: 44px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
 .button.ghost { background: #fff; }
-.button.primary { background: var(--green); font-size: 13px; }
+.button.primary { background: var(--green); font-size: 14px; }
 .button.primary:hover { background: var(--green-hover); }
 
 @media (max-width: 640px) {
@@ -349,4 +436,5 @@ h2 { font-size: 21px; }
 
 @media (prefers-reduced-motion: reduce) {
   #progress-fill { transition: none; }
+  .step-row.running .step-dot { animation: none; }
 }

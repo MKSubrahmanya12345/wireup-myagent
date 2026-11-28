@@ -59,3 +59,9 @@ vendor/qemu/arduino-downloads/
 *~
 .DS_Store
 Thumbs.db
+
+# ── Skills tooling (installed dev aid, not app code) ─────────────────────────
+.agents/
+.claude/
+agent/
+skills-lock.json

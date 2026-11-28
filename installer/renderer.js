@@ -7,7 +7,9 @@ const state = {
   options: null,
   installing: false,
   doneSteps: new Set(),
-  totalSteps: 9,
+  totalSteps: 0,
+  plan: [],
+  stepStatus: {},
 }
 
 const el = id => document.getElementById(id)
@@ -45,12 +47,37 @@ function addLog(line, level = 'out') {
   log.scrollTop = log.scrollHeight
 }
 
+function renderChecklist() {
+  const host = el('step-list')
+  if (!host) return
+  const running = state.plan.find(name => state.stepStatus[name] === 'running')
+  host.replaceChildren(...state.plan.map(name => {
+    const status = state.stepStatus[name] || 'pending'
+    const row = document.createElement('div')
+    row.className = `step-row ${status}`
+    const dot = document.createElement('span')
+    dot.className = 'step-dot'
+    dot.textContent = status === 'done' ? '✓' : status === 'error' ? '!' : status === 'running' ? '•' : ''
+    const label = document.createElement('span')
+    label.className = 'step-label'
+    label.textContent = name
+    row.append(dot, label)
+    if (status === 'running') label.classList.add('current')
+    return row
+  }))
+  if (running) host.scrollTop = host.scrollHeight
+}
+
 function updateProgress() {
-  const done = Math.min(state.doneSteps.size, state.totalSteps)
-  const percent = Math.round((done / state.totalSteps) * 100)
+  const done = state.plan.filter(name => state.stepStatus[name] === 'done').length
+  const total = state.totalSteps || state.plan.length
+  const percent = total ? Math.round((done / total) * 100) : 0
+  const running = state.plan.find(name => state.stepStatus[name] === 'running')
   setText('progress-percent', `${percent}%`)
   el('progress-fill').style.width = `${percent}%`
-  setText('progress-label', done === state.totalSteps ? 'Finishing' : 'Working')
+  setText('progress-label', done >= total ? 'Finishing' : 'Working')
+  setText('progress-detail', running || `${done} of ${total} steps done`)
+  renderChecklist()
 }
 
 function showCompleteProgress() {
@@ -58,6 +85,7 @@ function showCompleteProgress() {
   el('progress-fill').style.width = '100%'
   setText('progress-label', 'Finished')
   setText('progress-detail', 'Installation finished.')
+  renderChecklist()
 }
 
 function renderDone(result) {
@@ -88,12 +116,24 @@ function handleEvent(message) {
     return
   }
 
+  if (type === 'plan') {
+    state.plan = Array.isArray(payload.steps) ? payload.steps : []
+    state.totalSteps = state.plan.length
+    state.stepStatus = {}
+    renderChecklist()
+    updateProgress()
+    return
+  }
+
   if (type === 'step') {
     const { name, status, message: detail } = payload
-    if (status === 'running') setText('progress-detail', name)
-    if (status === 'done' || status === 'error') state.doneSteps.add(name)
-    if (status === 'done') addLog(`Done: ${name}`, 'out')
-    if (status === 'error') {
+    state.stepStatus[name] = status
+    if (status === 'running') {
+      setText('progress-detail', name)
+    } else if (status === 'done') {
+      setText('progress-detail', `${name} — done`)
+      addLog(`Done: ${name}`, 'out')
+    } else if (status === 'error') {
       setText('status', 'Failed')
       setText('progress-detail', detail || name)
       addLog(`Failed: ${name}${detail ? ` — ${detail}` : ''}`, 'err')
@@ -134,11 +174,13 @@ async function startInstall() {
     return
   }
 
-  const extraSteps = !isWindows() && options.installSystemDeps && options.missingSystemPackages.length ? 1 : 0
-  state.totalSteps = (isWindows() ? 8 : 9) + extraSteps
+  // Progress now follows the granular step plan sent by the engine.
   state.options = options
   state.installing = true
   state.doneSteps.clear()
+  state.plan = []
+  state.totalSteps = 0
+  state.stepStatus = {}
   el('log').replaceChildren()
   el('progress').hidden = false
   el('done').hidden = true
