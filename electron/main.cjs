@@ -7,9 +7,15 @@
  * HTTP server (never file://) so BrowserRouter history and absolute /api paths
  * work. That server also proxies /api* — WebSocket upgrades included — to the
  * already-running backend.
+ *
+ * The backend is started and health-checked here (not in the launcher) using
+ * Node's own HTTP client — no `curl`, no `timeout`, no extra command windows.
+ * The backend runs as a hidden child of this app so closing any launcher
+ * window can never kill it.
  */
 
 const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const { spawn } = require('child_process')
 const fs = require('fs')
 const http = require('http')
 const path = require('path')
@@ -25,6 +31,65 @@ const DIST_DIR = process.env.WIREUP_DIST_DIR
 let mainWindow = null
 let localServer = null
 let localPort = 0
+let backendProcess = null
+
+const BACKEND_START_ATTEMPTS = 90
+const BACKEND_START_DELAY_MS = 1000
+
+// Locate the backend interpreter and its working directory from the install
+// layout the launcher wrote into env.cmd/env.sh (WIREUP_INSTALL_DIR).
+function backendLaunch() {
+  const installDir = process.env.WIREUP_INSTALL_DIR
+    ? path.resolve(process.env.WIREUP_INSTALL_DIR)
+    : path.join(app.getAppPath(), '..')
+  const isWindows = process.platform === 'win32'
+  const python = isWindows
+    ? path.join(installDir, 'python-runtime', 'python.exe')
+    : path.join(installDir, 'backend', '.venv', 'bin', 'python')
+  const cwd = path.join(installDir, 'python')
+  return { installDir, python, cwd }
+}
+
+// Start the backend as a hidden child of this Electron app. Detached so it
+// keeps running even if this process exits, and with no console window on
+// Windows. Returns the child handle.
+function startBackend() {
+  if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
+    return backendProcess
+  }
+  const { python, cwd } = backendLaunch()
+  if (!fs.existsSync(python)) {
+    console.warn(`[wireup-mcp] backend interpreter not found at ${python}`)
+    return null
+  }
+  const child = spawn(python, ['-m', 'backend.run'], {
+    cwd,
+    env: { ...process.env, WIREUP_PROD: '1', BACKEND_PORT: String(BACKEND_PORT) },
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  })
+  child.on('error', (error) => {
+    console.error('[wireup-mcp] failed to start backend:', error?.message || error)
+  })
+  child.on('exit', (code) => {
+    console.warn(`[wireup-mcp] backend exited with code ${code}`)
+  })
+  child.unref()
+  backendProcess = child
+  return child
+}
+
+// Wait (without curl or extra windows) until the backend answers /api/health.
+async function waitForBackend(timeoutMs = BACKEND_START_ATTEMPTS * BACKEND_START_DELAY_MS) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const health = await probeBackend(1500)
+    if (health.up) return health
+    await new Promise((resolve) => setTimeout(resolve, BACKEND_START_DELAY_MS))
+  }
+  return await probeBackend(1500)
+}
 
 const HOP_BY_HOP = new Set([
   'connection',
@@ -440,9 +505,17 @@ async function createWindow() {
     return mainWindow
   }
 
-  const health = await probeBackend()
+  // Ensure the backend is up: if it isn't already answering, start it here
+  // (hidden, as a child of this app) and wait for /api/health before showing
+  // the window — so the user never lands on "backend unavailable".
+  let health = await probeBackend(1500)
   if (!health.up) {
-    console.warn(`[wireup-mcp] backend at ${HOST}:${BACKEND_PORT} is down: ${health.detail}`)
+    console.warn(`[wireup-mcp] backend at ${HOST}:${BACKEND_PORT} is down (${health.detail}); starting it…`)
+    startBackend()
+    health = await waitForBackend()
+  }
+  if (!health.up) {
+    console.warn(`[wireup-mcp] backend still unavailable after startup wait: ${health.detail}`)
   }
   await startLocalServer()
   if (!mainWindow.isDestroyed()) {
@@ -457,7 +530,14 @@ async function createWindow() {
 
 ipcMain.handle('desktop:health', async (event) => {
   if (!isTrustedSender(event)) return { backend: { up: false, port: BACKEND_PORT } }
-  const health = await probeBackend()
+  let health = await probeBackend(1500)
+  // Self-heal: if the backend died after startup, restart it and re-check once
+  // so the app recovers instead of staying stuck on "backend unavailable".
+  if (!health.up) {
+    console.warn(`[wireup-mcp] health check found backend down (${health.detail}); restarting…`)
+    startBackend()
+    health = await waitForBackend(20000)
+  }
   return {
     appVersion: app.getVersion(),
     electron: process.versions.electron,
@@ -494,5 +574,16 @@ app.on('before-quit', () => {
   if (localServer) {
     localServer.close()
     localServer = null
+  }
+  // Stop the backend we started so a clean quit doesn't leave an orphan
+  // process behind. (It stays detached through crashes, so a crashed app
+  // never leaves the backend dead — the next launch reuses or restarts it.)
+  if (backendProcess && !backendProcess.killed) {
+    try {
+      if (process.platform === 'win32') backendProcess.kill()
+      else process.kill(-backendProcess.pid, 'SIGTERM')
+    } catch {
+      // Best-effort cleanup; ignore if the process already exited.
+    }
   }
 })

@@ -475,22 +475,13 @@ call "${installDir}\\env.cmd"
 if not exist "%WIREUP_PROJECTS_DIR%" mkdir "%WIREUP_PROJECTS_DIR%"
 if not exist "%WIREUP_DATA_DIR%" mkdir "%WIREUP_DATA_DIR%"
 
-set "PYTHON=${installDir}\\python-runtime\\python.exe"
-set "ELECTRON=${installDir}\\app\\wireup-mcp.exe"
-set "BACKEND_DIR=${installDir}\\python"
 set "WIREUP_PROD=1"
 
-curl -fsS "http://127.0.0.1:%BACKEND_PORT%/api/health" >nul 2>nul
-if errorlevel 1 (
-  start "" /B /D "%BACKEND_DIR%" "%PYTHON%" -m backend.run
-  for /L %%I in (1,1,60) do (
-    curl -fsS "http://127.0.0.1:%BACKEND_PORT%/api/health" >nul 2>nul
-    if not errorlevel 1 goto backend-ready
-    timeout /t 1 >nul
-  )
-)
-:backend-ready
-start "" "%ELECTRON%" %*
+REM The Electron app starts the backend itself (as a hidden, detached child
+REM of the app) and health-checks it with Node's HTTP client. No curl loop
+REM and no extra polling windows, and closing this launcher can never kill
+REM the backend.
+start "" "${installDir}\\app\\wireup-mcp.exe" %*
 endlocal
 `
   }
@@ -504,22 +495,11 @@ source "$INSTALL_DIR/env.sh"
 mkdir -p "$WIREUP_PROJECTS_DIR" "$WIREUP_DATA_DIR"
 
 cd "$INSTALL_DIR/python"
-PYTHON="$INSTALL_DIR/backend/.venv/bin/python"
-ELECTRON="$INSTALL_DIR/app/wireup-mcp"
 
-if ! curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/health" >/dev/null 2>&1; then
-  "$PYTHON" -m backend.run &
-  BACKEND_PID=$!
-  trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT
-  for _ in \$(seq 1 60); do
-    if curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/health" >/dev/null 2>&1; then
-      break
-    fi
-    sleep 0.5
-  done
-fi
-
-exec env WIREUP_PROD=1 BACKEND_PORT="$BACKEND_PORT" "$ELECTRON" "$@"
+# The Electron app starts the backend itself (as a detached child) and
+# health-checks it with Node's HTTP client — no curl, no background shell
+# job to manage or clean up.
+exec env WIREUP_PROD=1 BACKEND_PORT="$BACKEND_PORT" "${installDir}/app/wireup-mcp" "$@"
 `
 }
 
