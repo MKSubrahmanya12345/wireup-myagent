@@ -113,7 +113,7 @@ function startBackend() {
   })
   const appendLog = (line) => {
     backendLog.push(line)
-    if (backendLog.length > 200) backendLog.shift()
+    if (backendLog.length > 400) backendLog.shift()
     try { fs.appendFileSync(logFile, line + '\n') } catch {}
   }
   const capture = (stream, isErr) => {
@@ -121,10 +121,24 @@ function startBackend() {
     let buf = ''
     stream.on('data', (chunk) => {
       buf = (buf + chunk).slice(-16384)
-      const line = buf.split(/\r?\n/).pop()?.trim()
-      if (line) {
-        appendLog(line)
-        console[isErr ? 'warn' : 'log'](`[wireup-mcp] backend${isErr ? ' stderr' : ' stdout'}: ${line}`)
+      const lines = buf.split(/\r?\n/)
+      // Keep the trailing fragment (may be a partial line); log the rest as
+      // complete lines. A Python traceback ends each line with \n, so logging
+      // only the trailing fragment (the old behaviour) dropped every line.
+      buf = lines.pop()
+      for (const line of lines) {
+        const t = line.trim()
+        if (t) {
+          appendLog(t)
+          console[isErr ? 'warn' : 'log'](`[wireup-mcp] backend${isErr ? ' stderr' : ' stdout'}: ${t}`)
+        }
+      }
+    })
+    stream.on('end', () => {
+      const t = buf.trim()
+      if (t) {
+        appendLog(t)
+        console[isErr ? 'warn' : 'log'](`[wireup-mcp] backend${isErr ? ' stderr' : ' stdout'}: ${t}`)
       }
     })
   }
