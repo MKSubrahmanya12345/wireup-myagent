@@ -197,6 +197,99 @@ async function step(send, name, fn) {
   }
 }
 
+// ── Component purger ──────────────────────────────────────────────────────────
+// Each installable component records its own state in a manifest. On reinstall:
+//   - if it is already done (and the artifact still exists) → skip it
+//   - if it errored or is half-done → purge only that component's files and
+//     reinstall it, instead of wiping the whole install (saves time).
+const STATE_FILE = '.wireup-install-state.json'
+
+async function loadState(installDir) {
+  try {
+    const raw = await fsp.readFile(path.join(installDir, STATE_FILE), 'utf8')
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+async function saveState(installDir, state) {
+  try {
+    await fsp.writeFile(path.join(installDir, STATE_FILE), JSON.stringify(state, null, 2), { mode: 0o600 })
+  } catch {
+    // Persisting state is best-effort; a failure here must not break the install.
+  }
+}
+
+async function purgePaths(targets, send, label) {
+  if (typeof targets === 'function') {
+    await targets(send, label)
+    return
+  }
+  for (const target of targets) {
+    if (!target) continue
+    try {
+      await fsp.rm(target, { recursive: true, force: true })
+      emit(send, 'log', { level: 'out', line: `Purged ${path.basename(target) || target}`, step: label })
+    } catch (error) {
+      emit(send, 'log', { level: 'warn', line: `Could not purge ${target}: ${error.message}`, step: label })
+    }
+  }
+}
+
+// Wrapper around `step` that adds skip / purge-then-reinstall semantics.
+// opts: { purge: [paths], done: async () => boolean }
+async function componentStep(send, installDir, name, key, opts, fn) {
+  const state = await loadState(installDir)
+  const entry = state[key]
+  const isDone = entry?.status === 'done'
+  let purgeNeeded = false
+
+  if (isDone) {
+    let stillThere = true
+    try {
+      stillThere = opts.done ? await opts.done() : true
+    } catch {
+      stillThere = false
+    }
+    if (stillThere) {
+      emit(send, 'log', { level: 'out', line: `${name} already installed — skipping.`, step: name })
+      emit(send, 'step', { name, status: 'skipped' })
+      return
+    }
+    emit(send, 'log', { level: 'warn', line: `${name} marked done but files are missing — reinstalling.`, step: name })
+    purgeNeeded = true
+  } else if (entry?.status === 'error') {
+    emit(send, 'log', { level: 'warn', line: `${name} previously failed — purging its files and retrying.`, step: name })
+    purgeNeeded = true
+  } else if (entry?.status === 'running') {
+    // A previous run was interrupted mid-install; clear its partial output.
+    emit(send, 'log', { level: 'warn', line: `${name} was interrupted — purging partial files and retrying.`, step: name })
+    purgeNeeded = true
+  }
+
+  if (purgeNeeded && opts.purge?.length) {
+    await purgePaths(opts.purge, send, name)
+  }
+
+  emit(send, 'step', { name, status: 'running' })
+  state[key] = { status: 'running', at: new Date().toISOString() }
+  await saveState(installDir, state)
+  try {
+    const result = await fn()
+    state[key] = { status: 'done', at: new Date().toISOString() }
+    await saveState(installDir, state)
+    emit(send, 'step', { name, status: 'done' })
+    return result
+  } catch (error) {
+    state[key] = { status: 'error', at: new Date().toISOString(), message: error.message }
+    await saveState(installDir, state)
+    emit(send, 'step', { name, status: 'error', message: error.message })
+    throw error
+  }
+}
+
 async function ensureDir(target) {
   await fsp.mkdir(target, { recursive: true })
   const probe = path.join(target, `.wireup-write-${process.pid}`)
@@ -469,6 +562,18 @@ async function createWindowsShortcut(installDir, send) {
   await runCommand('powershell.exe', ['-NoProfile', '-Command', script], {}, send, 'Start menu shortcut')
 }
 
+async function arduinoList(cli, env, kind) {
+  try {
+    return await runAsync(cli, [kind === 'core' ? 'core' : 'lib', 'list'], { env })
+  } catch {
+    return ''
+  }
+}
+
+function arduinoItemInstalled(listing, name) {
+  return listing.split(/\r?\n/).some(line => line.trim() === name || line.includes(`\t${name}`))
+}
+
 async function installArduinoItem(cli, env, send, kind, name) {
   const cmd = kind === 'core' ? 'core' : 'lib'
   try {
@@ -479,6 +584,18 @@ async function installArduinoItem(cli, env, send, kind, name) {
       line: `${error.message} (bundled ${kind} may already be present)`,
       step: `Arduino ${kind} ${name}`,
     })
+  }
+}
+
+// Remove just this one Arduino item (its own files under the arduino data dir)
+// so a failed or half-installed item can be cleanly reinstalled without
+// touching the other cores/libraries.
+async function purgeArduinoItem(cli, env, kind, name, send) {
+  try {
+    await runCommand(cli, [kind === 'core' ? 'core' : 'lib', 'uninstall', name], { env }, send, `Purge Arduino ${kind} ${name}`)
+    emit(send, 'log', { level: 'out', line: `Purged Arduino ${kind} ${name}`, step: `Arduino ${kind} ${name}` })
+  } catch (error) {
+    emit(send, 'log', { level: 'warn', line: `Could not purge ${name}: ${error.message}`, step: `Arduino ${kind} ${name}` })
   }
 }
 
@@ -562,11 +679,19 @@ async function install(options, send) {
     await ensureDir(path.join(installDir, 'resources'))
   })
 
-  await step(send, 'Installing WireUp desktop app', async () => {
+  const appBinary = path.join(installDir, 'app', IS_WINDOWS ? 'wireup-mcp.exe' : 'wireup-mcp')
+
+  await componentStep(send, installDir, 'Installing WireUp desktop app', 'app', {
+    purge: [path.join(installDir, 'app')],
+    done: () => exists(appBinary),
+  }, async () => {
     await copyTree(layout.app, path.join(installDir, 'app'))
   })
 
-  await step(send, 'Installing Python backend', async () => {
+  await componentStep(send, installDir, 'Installing Python backend', 'backend', {
+    purge: [path.join(installDir, 'python'), path.join(installDir, 'wheels')],
+    done: () => exists(path.join(installDir, 'python', 'backend')),
+  }, async () => {
     await copyTree(layout.python, path.join(installDir, 'python'), [
       '.venv', 'node_modules', '__pycache__', 'tests', '.git',
     ])
@@ -575,7 +700,10 @@ async function install(options, send) {
     }
   })
 
-  await step(send, 'Installing bundled tools', async () => {
+  await componentStep(send, installDir, 'Installing bundled tools', 'tools', {
+    purge: [path.join(installDir, 'bin')],
+    done: () => exists(path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')),
+  }, async () => {
     const toolSources = IS_WINDOWS ? {
       'arduino-cli.exe': path.join(layout.bin || '', 'arduino-cli.exe'),
       'opencode.exe': path.join(layout.bin || '', 'opencode.exe'),
@@ -622,7 +750,13 @@ async function install(options, send) {
     }
   })
 
-  await step(send, 'Creating Python environment', async () => {
+  const venvDir = path.join(installDir, 'backend', '.venv')
+  await componentStep(send, installDir, 'Creating Python environment', 'python-env', {
+    purge: IS_WINDOWS ? [path.join(installDir, 'python-runtime')] : [venvDir],
+    done: () => exists(IS_WINDOWS
+      ? path.join(installDir, 'python-runtime', 'python.exe')
+      : path.join(venvDir, 'bin', 'python')),
+  }, async () => {
     const requirements = path.join(installDir, 'python', 'backend', 'requirements.txt')
     if (IS_WINDOWS) {
       if (!layout.pythonRuntime) throw new Error('Bundled Python runtime is missing.')
@@ -641,16 +775,16 @@ async function install(options, send) {
       return
     }
 
-    const venvPython = path.join(installDir, 'backend', '.venv', 'bin', 'python')
-    await runCommand('python3', ['-m', 'venv', path.join(installDir, 'backend', '.venv')], {}, send, 'Create Python venv')
+    const venvPython = path.join(venvDir, 'bin', 'python')
+    await runCommand('python3', ['-m', 'venv', venvDir], {}, send, 'Create Python venv')
     const wheels = path.join(installDir, 'wheels')
     try {
-      await runCommand(path.join(installDir, 'backend', '.venv', 'bin', 'pip'), [
+      await runCommand(path.join(venvDir, 'bin', 'pip'), [
         'install', '--no-index', '--find-links', wheels, '-r', requirements,
       ], {}, send, 'Install Python packages from bundle')
     } catch (offlineError) {
       emit(send, 'log', { level: 'warn', line: `${offlineError.message}; retrying from PyPI.`, step: 'Python packages' })
-      await runCommand(path.join(installDir, 'backend', '.venv', 'bin', 'pip'), [
+      await runCommand(path.join(venvDir, 'bin', 'pip'), [
         'install', '-r', requirements,
       ], {}, send, 'Install Python packages online')
     }
@@ -677,17 +811,23 @@ async function install(options, send) {
     await prepareArduino(cli, env, send)
   })
 
+  const arduinoCli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
+
   for (const core of ARDUINO_CORES) {
-    await step(send, `Arduino core ${core}`, async () => {
-      const cli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
-      await installArduinoItem(cli, env, send, 'core', core)
+    await componentStep(send, installDir, `Arduino core ${core}`, `arduino-core-${core}`, {
+      purge: (send, label) => purgeArduinoItem(arduinoCli, env, 'core', core, send),
+      done: async () => arduinoItemInstalled(await arduinoList(arduinoCli, env, 'core'), core),
+    }, async () => {
+      await installArduinoItem(arduinoCli, env, send, 'core', core)
     })
   }
 
   for (const library of ARDUINO_LIBRARIES) {
-    await step(send, `Arduino library ${library}`, async () => {
-      const cli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
-      await installArduinoItem(cli, env, send, 'lib', library)
+    await componentStep(send, installDir, `Arduino library ${library}`, `arduino-lib-${library}`, {
+      purge: (send, label) => purgeArduinoItem(arduinoCli, env, 'lib', library, send),
+      done: async () => arduinoItemInstalled(await arduinoList(arduinoCli, env, 'lib'), library),
+    }, async () => {
+      await installArduinoItem(arduinoCli, env, send, 'lib', library)
     })
   }
 

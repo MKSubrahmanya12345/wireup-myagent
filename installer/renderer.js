@@ -57,7 +57,7 @@ function renderChecklist() {
     row.className = `step-row ${status}`
     const dot = document.createElement('span')
     dot.className = 'step-dot'
-    dot.textContent = status === 'done' ? '✓' : status === 'error' ? '!' : status === 'running' ? '•' : ''
+    dot.textContent = status === 'done' ? '✓' : status === 'error' ? '!' : status === 'running' ? '•' : status === 'skipped' ? '–' : ''
     const label = document.createElement('span')
     label.className = 'step-label'
     label.textContent = name
@@ -69,14 +69,17 @@ function renderChecklist() {
 }
 
 function updateProgress() {
-  const done = state.plan.filter(name => state.stepStatus[name] === 'done').length
+  const complete = state.plan.filter(name => {
+    const s = state.stepStatus[name]
+    return s === 'done' || s === 'skipped'
+  }).length
   const total = state.totalSteps || state.plan.length
-  const percent = total ? Math.round((done / total) * 100) : 0
+  const percent = total ? Math.round((complete / total) * 100) : 0
   const running = state.plan.find(name => state.stepStatus[name] === 'running')
   setText('progress-percent', `${percent}%`)
   el('progress-fill').style.width = `${percent}%`
-  setText('progress-label', done >= total ? 'Finishing' : 'Working')
-  setText('progress-detail', running || `${done} of ${total} steps done`)
+  setText('progress-label', complete >= total ? 'Finishing' : 'Working')
+  setText('progress-detail', running || `${complete} of ${total} steps done`)
   renderChecklist()
 }
 
@@ -133,6 +136,9 @@ function handleEvent(message) {
     } else if (status === 'done') {
       setText('progress-detail', `${name} — done`)
       addLog(`Done: ${name}`, 'out')
+    } else if (status === 'skipped') {
+      setText('progress-detail', `${name} — already installed`)
+      addLog(`Skipped: ${name} (already installed)`, 'out')
     } else if (status === 'error') {
       setText('status', 'Failed')
       setText('progress-detail', detail || name)

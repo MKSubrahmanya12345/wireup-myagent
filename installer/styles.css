@@ -276,6 +276,7 @@ h2 { font-size: 21px; }
 .step-row.pending { color: var(--muted); }
 .step-row.running { background: #eef6ee; color: #1B6B3A; font-weight: 700; }
 .step-row.done { color: #1B6B3A; }
+.step-row.skipped { color: var(--muted); }
 .step-row.error { background: #fdecea; color: #B42318; font-weight: 700; }
 
 .step-dot {
