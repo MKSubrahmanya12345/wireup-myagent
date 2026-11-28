@@ -555,8 +555,17 @@ async function arduinoList(cli, env, kind) {
   }
 }
 
+// arduino-cli `core list` / `lib list` plain output is tab-separated with the
+// item ID/name as the FIRST column, e.g.:
+//   "rp2040:rp2040\tRaspberry Pi Pico & Pico W\t6.4.0\t<path>"
+// The ID is never preceded by a tab, so match the first field — matching on
+// `\t${name}` (the old logic) always missed and forced a reinstall every run.
 function arduinoItemInstalled(listing, name) {
-  return listing.split(/\r?\n/).some(line => line.trim() === name || line.includes(`\t${name}`))
+  return listing.split(/\r?\n/).some(line => {
+    const trimmed = line.trim()
+    if (!trimmed) return false
+    return trimmed.split(/[\t ]+/)[0] === name
+  })
 }
 
 async function installArduinoItem(cli, env, send, kind, name) {

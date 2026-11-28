@@ -132,14 +132,55 @@ main { padding: 36px 0 64px; }
   box-shadow: var(--shadow-card);
 }
 
-.head {
+/* --- Stepper (wizard step indicator) -------------------------------- */
+.stepper {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 24px 28px 20px;
+  gap: 0;
+  padding: 18px 28px;
   border-bottom: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.015);
+  list-style: none;
+  margin: 0;
 }
+
+.stepper-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  color: var(--muted);
+  font: 600 12px/1.4 var(--mono);
+  position: relative;
+}
+.stepper-item + .stepper-item::before {
+  content: '';
+  flex: 1;
+  height: 1px;
+  margin: 0 10px;
+  background: var(--line);
+}
+.stepper-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background var(--dur), color var(--dur);
+}
+.stepper-item.active { color: var(--ink); }
+.stepper-item.active .stepper-dot { background: var(--green); color: #fff; }
+.stepper-item.done .stepper-dot { background: var(--green-soft); color: var(--green-press); }
+
+/* --- Card body (holds the active step) ------------------------------- */
+.card-body { padding: 26px 28px 28px; }
+
+.step-title { margin-bottom: 20px; }
+.step-title h1 { font-size: 24px; }
 
 /* Apple HIG typography: large text gets negative tracking and tight leading. */
 h1, h2 {
@@ -172,8 +213,6 @@ h2 { font-size: 22px; }
 .status[data-tone="working"] { background: rgba(0, 122, 255, 0.12); color: #0071e3; }
 .status[data-tone="failed"]  { background: var(--err-soft); color: var(--err); }
 .status[data-tone="error"]   { background: var(--err-soft); color: var(--err); }
-
-.body { padding: 24px 28px 28px; }
 
 .system-line {
   margin: 0 0 18px;
@@ -426,7 +465,7 @@ h2 { font-size: 22px; }
 .log-line.out { color: var(--muted); }
 
 /* --- Completion ------------------------------------------------------- */
-.done { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; }
+.done { text-align: center; }
 
 .done-badge {
   display: grid;
@@ -441,6 +480,14 @@ h2 { font-size: 22px; }
 }
 
 .done-copy { margin: 8px 0 0; color: var(--body); font-size: 14px; }
+
+.done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 24px;
+}
 
 .summary { display: grid; gap: 8px; margin-top: 18px; text-align: left; }
 
@@ -529,8 +576,9 @@ h2 { font-size: 22px; }
 /* --- Responsive ------------------------------------------------------- */
 @media (max-width: 640px) {
   .wrap { padding: 0 14px; }
-  .tag { display: none; }
-  .head, .body { padding-left: 18px; padding-right: 18px; }
+  .stepper { padding: 14px 16px; }
+  .stepper-label { display: none; }
+  .card-body { padding-left: 18px; padding-right: 18px; }
   .foot { flex-wrap: wrap; padding: 14px 18px; }
   .spacer { display: none; }
   .what ul { grid-template-columns: 1fr; }
