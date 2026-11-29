@@ -12,6 +12,13 @@
 */
 
 @font-face {
+  font-family: 'WireUp Display';
+  src: url('/fonts/SpaceGrotesk.var.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'WireUp Mono';
   src: url('/fonts/JetBrainsMono.var.woff2') format('woff2');
   font-weight: 100 800;
@@ -51,7 +58,7 @@
   --ph-orb-fill: rgba(255, 255, 255, 0.55);
   --ph-button: #111322;
   --ph-button-text: #ffffff;
-  --ph-display: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+  --ph-display: 'WireUp Display', 'Geist Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
   --ph-mono: 'WireUp Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --ph-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -609,3 +616,67 @@
 @media (prefers-reduced-transparency: reduce) {
   .ph-glass { background: rgb(var(--ph-panel) / 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* ── Boxed edition ────────────────────────────────────────────────────────
+   Flat (no gradients), squarer corners and a crisp 2px black outline on every
+   box; type is Space Grotesk. Overrides the softer defaults above. */
+.ph {
+  --ph-outline: #0b0b0f;
+  --ph-r-lg: 12px;
+  --ph-r-md: 9px;
+  --ph-r-sm: 7px;
+  background: #f3effc;
+}
+:root[data-theme='dark'] .ph {
+  --ph-outline: rgba(244, 245, 252, 0.88);
+  background: #0e0e10;
+}
+.ph-orb,
+.ph-blob { display: none; }
+
+.ph-glass {
+  border: 2px solid var(--ph-outline);
+  background: rgb(var(--ph-panel) / 0.78);
+  box-shadow: 0 14px 34px -22px rgba(20, 16, 40, 0.35);
+}
+:root[data-theme='dark'] .ph-glass { background: rgb(var(--ph-panel) / 0.7); }
+.ph-inset {
+  border: 2px solid var(--ph-outline);
+  background: rgb(var(--ph-panel));
+  box-shadow: none;
+}
+
+.ph-nav { border-radius: var(--ph-r-lg); }
+.ph-logo { border-radius: var(--ph-r-sm); }
+.ph-link { border-width: 2px; border-radius: var(--ph-r-sm); }
+.ph-link.ph-inset { border-color: var(--ph-outline); }
+.ph-theme { border-radius: var(--ph-r-sm); }
+.ph-composer { border-radius: var(--ph-r-lg); }
+.ph-composer:focus-within { box-shadow: 0 0 0 4px rgb(var(--ph-violet) / 0.22), 0 14px 34px -22px rgba(20, 16, 40, 0.35); }
+.ph-composer textarea { border-radius: var(--ph-r-md); }
+.ph-composer textarea:focus { border-color: var(--ph-outline); background: rgb(var(--ph-panel)); }
+.ph-build { border: 2px solid var(--ph-outline); border-radius: var(--ph-r-sm); box-shadow: none; }
+.ph-build:hover:not(:disabled) { box-shadow: none; }
+.ph-hint kbd { border: 1.5px solid var(--ph-outline); border-radius: 4px; }
+.ph-chip { border-radius: var(--ph-r-sm); }
+.ph-chip:hover { border-color: var(--ph-outline); background-color: rgb(var(--ph-panel)); }
+.ph-run { border-radius: var(--ph-r-lg); background: rgb(var(--ph-panel) / 0.82); }
+.ph-run-head { border-bottom: 2px solid var(--ph-outline); }
+.ph-lights { border-right-width: 2px; border-right-color: var(--ph-outline); }
+.ph-lights i { box-shadow: inset 0 0 0 1.5px var(--ph-outline); }
+.ph-status { border-radius: var(--ph-r-sm); }
+.ph-stage {
+  border: 2px solid var(--ph-outline);
+  border-radius: var(--ph-r-md);
+  background: #161a24;
+  box-shadow: none;
+}
+
+.ph-title { margin-top: 0; letter-spacing: -0.035em; }
+.ph-title em {
+  background: none;
+  color: #7b5cf5;
+  -webkit-text-fill-color: currentColor;
+  animation: none;
+}
+:root[data-theme='dark'] .ph-title em { color: #b9a4ff; }
