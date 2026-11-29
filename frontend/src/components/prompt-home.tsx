@@ -124,7 +124,7 @@ export function PromptHome() {
   const root = useRef<HTMLDivElement | null>(null)
   const frame = useRef(0)
   const navigate = useNavigate()
-  const { theme, toggleTheme } = useTheme()
+  const { theme, toggleTheme } = useTheme('light')
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
