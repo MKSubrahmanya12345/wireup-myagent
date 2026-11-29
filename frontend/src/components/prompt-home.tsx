@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowUp, LoaderCircle } from 'lucide-react'
+import { ArrowUp, Check, LoaderCircle, Moon, Sun } from 'lucide-react'
 import { hardwareApi } from '@/lib/hardware'
 import { projectTitle } from '@/lib/project-title'
+import { useTheme } from '@/lib/theme'
 import './prompt-home.css'
 
 // Ported from wireup/frontend/src/components/projects/platform-home.tsx so the
@@ -15,11 +17,16 @@ const PROMPTS = [
 ]
 
 const RUN_LINES = [
-  { label: 'compile', text: 'placing Arduino Uno + LED' },
-  { label: 'wire', text: 'wiring D13 -> 220R -> LED' },
-  { label: 'build', text: 'compiling firmware... ok' },
-  { label: 'verify', text: "emulator: serial 'blink' x3 verified" },
+  { label: 'Compile', text: 'placing Arduino Uno + LED' },
+  { label: 'Wire', text: 'wiring D13 → 220R → LED' },
+  { label: 'Build', text: 'compiling firmware... ok' },
+  { label: 'Verify', text: "emulator: serial 'blink' x3 verified" },
 ]
+
+const REPO_URL = 'https://github.com/MKSubrahmanya12345/wireup-myagent'
+
+/** Stagger index for the page-load choreography. */
+const rise = (index: number) => ({ '--i': index } as CSSProperties)
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false)
@@ -33,8 +40,24 @@ function usePrefersReducedMotion() {
   return reduced
 }
 
+/** The tilted Uno on a dark grid floor; the D13 LED blinks while "verify" runs. */
+function BoardStage({ led }: { led: 'off' | 'blink' | 'on' }) {
+  return (
+    <div className="ph-stage" data-led={led} aria-hidden>
+      <div className="ph-stage-floor" />
+      <div className="ph-stage-glow" />
+      <div className="ph-board">
+        <img className="ph-board-edge" src="/boards/arduino-uno.svg" alt="" draggable={false} />
+        <img className="ph-board-top" src="/boards/arduino-uno.svg" alt="" draggable={false} />
+        <span className="ph-led-halo" />
+        <span className="ph-led"><i /></span>
+      </div>
+    </div>
+  )
+}
+
 /** A looping "agent run" transcript, typed out character by character. */
-function RunTerminal() {
+function RunCard() {
   const reduced = usePrefersReducedMotion()
   const [visible, setVisible] = useState(0)
   const [typed, setTyped] = useState('')
@@ -44,49 +67,51 @@ function RunTerminal() {
     let timer: ReturnType<typeof setTimeout>
     const line = RUN_LINES[visible]
     if (!line) {
-      timer = setTimeout(() => { setVisible(0); setTyped('') }, 2200)
+      timer = setTimeout(() => { setVisible(0); setTyped('') }, 3200)
       return () => clearTimeout(timer)
     }
     if (typed.length < line.text.length) {
-      timer = setTimeout(() => setTyped(line.text.slice(0, typed.length + 1)), 22)
+      timer = setTimeout(() => setTyped(line.text.slice(0, typed.length + 1)), 24)
     } else {
-      timer = setTimeout(() => { setVisible(value => value + 1); setTyped('') }, 420)
+      timer = setTimeout(() => { setVisible(value => value + 1); setTyped('') }, visible === RUN_LINES.length - 1 ? 1900 : 480)
     }
     return () => clearTimeout(timer)
   }, [typed, visible, reduced])
 
-  const done = visible >= RUN_LINES.length || reduced
+  const done = reduced || visible >= RUN_LINES.length
+  const led = done ? 'on' : visible === RUN_LINES.length - 1 ? 'blink' : 'off'
 
   return (
-    <div className="rounded-2xl border-2 border-black bg-[#F7FBF8] shadow-[6px_6px_0_0_#111111]">
-      <div className="flex items-center gap-2 border-b-2 border-black bg-[#D3EAD8] px-3 py-2">
-        <span className="size-2.5 rounded-full border-2 border-black bg-[#FF8A6B]" />
-        <span className="size-2.5 rounded-full border-2 border-black bg-[#FFD84D]" />
-        <span className="size-2.5 rounded-full border-2 border-black bg-[#7EE081]" />
-        <span className="ml-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-black">agent run</span>
+    <div className="ph-glass ph-run">
+      <div className="ph-run-head">
+        <span className="ph-lights" aria-hidden><i /><i /><i /></span>
+        <span className="ph-run-title">Agent Run</span>
+        <span className="ph-inset ph-status" data-done={done || undefined}>
+          {done ? <Check size={12} strokeWidth={2.6} /> : <i aria-hidden />}
+          {done ? 'Verified' : 'Running…'}
+        </span>
       </div>
-      <div className="landing-terminal-body min-h-[204px] p-4 font-mono text-[12.5px] leading-7 text-[#111C15] sm:text-[13px]">
+      <ol className="ph-run-lines" aria-label="Example agent run">
         {RUN_LINES.map((line, index) => {
           const live = !reduced && index === visible
-          const doneAlready = reduced || index < visible
+          const complete = reduced || index < visible
           return (
-            <p key={line.label} className={`flex gap-2 ${live ? 'landing-tick' : ''} ${doneAlready || live ? '' : 'text-[#44614D]'}`}>
-              <span className="shrink-0 text-[#526E5B]">{String(index + 1).padStart(2, '0')}</span>
-              <span className={`shrink-0 uppercase tracking-[0.08em] ${doneAlready || live ? 'text-[#1B6B3A] font-semibold' : 'text-[#526E5B]'}`}>{line.label}</span>
-              <span className="min-w-0 break-words">
-                {live ? typed : line.text}
-                {live && <span className="landing-caret" />}
+            <li key={line.label} data-state={complete ? 'done' : live ? 'live' : 'idle'}>
+              <span className="ph-run-num">{String(index + 1).padStart(2, '0')}</span>
+              <span className="ph-run-text">
+                <b>{line.label}</b>{' '}
+                {live ? typed : complete ? line.text : ''}
+                {live && <span className="ph-caret" aria-hidden />}
               </span>
-            </p>
+              <span className="ph-run-mark">
+                {complete && <Check size={15} strokeWidth={2.4} aria-label="done" />}
+                {live && <LoaderCircle size={15} strokeWidth={2.4} className="ph-spin" aria-label="running" />}
+              </span>
+            </li>
           )
         })}
-        {done && (
-          <p className="mt-1 flex h-7 items-center gap-2 font-bold text-[#1B6B3A]">
-            <span className="grid size-4 place-items-center rounded-sm border-2 border-black bg-[#7EE081] text-[9px] leading-none text-black">OK</span>
-            4/4 steps · ready to open
-          </p>
-        )}
-      </div>
+      </ol>
+      <BoardStage led={led} />
     </div>
   )
 }
@@ -96,7 +121,12 @@ export function PromptHome() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const textarea = useRef<HTMLTextAreaElement | null>(null)
+  const root = useRef<HTMLDivElement | null>(null)
+  const frame = useRef(0)
   const navigate = useNavigate()
+  const { theme, toggleTheme } = useTheme()
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   const create = async (description = prompt.trim()) => {
     if (busy) return
@@ -118,82 +148,107 @@ export function PromptHome() {
     void create()
   }
 
+  // Cursor-reactive aura: a soft light that drifts after the pointer, so the
+  // frosted panels visibly refract as you move.
+  const trackPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'mouse') return
+    const { clientX, clientY } = event
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => {
+      root.current?.style.setProperty('--ph-mx', `${clientX}px`)
+      root.current?.style.setProperty('--ph-my', `${clientY}px`)
+    })
+  }
+
   return (
-    <div className="relative min-h-svh bg-[#E8F3EA] font-sans text-[#111C15]">
-      <header className="sticky top-0 z-20 border-b-2 border-black bg-[#D3EAD8]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-4 sm:px-8">
-          <Link to="/" className="flex items-center gap-3" aria-label="WireUp home">
-            <span className="grid size-9 place-items-center rounded-md border-2 border-black bg-white font-mono text-sm font-black">W</span>
-            <span className="font-mono text-xl font-bold tracking-[0.08em]">WIREUP</span>
+    <div className="ph" ref={root} onPointerMove={trackPointer}>
+      <div className="ph-atmosphere" aria-hidden>
+        <span className="ph-orb ph-orb-a" />
+        <span className="ph-orb ph-orb-b" />
+        <span className="ph-orb ph-orb-c" />
+        <span className="ph-blob ph-blob-violet" />
+        <span className="ph-blob ph-blob-blue" />
+        <span className="ph-blob ph-blob-mint" />
+        <span className="ph-cursor-aura" />
+        <span className="ph-grain" />
+      </div>
+
+      <header className="ph-nav-wrap">
+        <nav className="ph-glass ph-nav ph-rise" style={rise(0)} aria-label="Main">
+          <Link to="/" className="ph-brand" aria-label="WireUp home">
+            <span className="ph-inset ph-logo"><img src="/wireup-logo.png" alt="" /></span>
+            <span className="ph-wordmark">WIREUP</span>
           </Link>
-          <Link to="/projects" className="rounded-md border-2 border-black bg-[#F7FBF8] px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-[0.1em]">Projects</Link>
-        </div>
+          <div className="ph-links">
+            <Link to="/projects" className="ph-link ph-inset">Projects</Link>
+            <a href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer noopener" className="ph-link">Docs</a>
+            <a href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer noopener" className="ph-link">Community</a>
+          </div>
+          <button
+            type="button"
+            className="ph-inset ph-theme"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light appearance' : 'Switch to dark appearance'}
+            title={theme === 'dark' ? 'Light appearance' : 'Dark appearance'}
+          >
+            {theme === 'dark' ? <Moon size={17} /> : <Sun size={18} />}
+          </button>
+        </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
-        <section className="grid items-start gap-10 pt-12 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-14 lg:pt-16">
-          <div>
-            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#1B6B3A]">AI hardware prototyping</p>
-            <h1 className="mt-4 font-mono text-[2.05rem] font-bold leading-[1.1] tracking-[-0.01em] sm:text-[2.6rem] lg:text-[2.9rem]">
-              Design, simulate and ship real circuits.
-            </h1>
-            <p className="mt-5 max-w-xl text-[17px] leading-[1.7] text-[#1E2E23] lg:text-[18px]">
-              Describe it in one sentence. WireUp picks the parts, wires the pins, writes the firmware, and runs it in a
-              real emulator — so you find the mistakes before you solder anything.
-            </p>
+      <main className="ph-main">
+        <section className="ph-copy">
+          <p className="ph-glass ph-kicker ph-rise" style={rise(1)}><i aria-hidden />AI Hardware Prototyping</p>
 
-            <form
-              onSubmit={event => { event.preventDefault(); build() }}
-              className="mt-7 rounded-xl border-2 border-black bg-[#C8E6CF] p-3 shadow-[6px_6px_0_0_#111111]"
-            >
-              <label htmlFor="prototype-idea" className="mb-2 block font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#2B4633]">
-                Describe your circuit
-              </label>
-              <textarea
-                id="prototype-idea"
-                ref={textarea}
-                aria-label="Describe your hardware prototype"
-                placeholder="Build an Arduino circuit that blinks an LED and prints to the serial monitor…"
-                value={prompt}
-                maxLength={16000}
-                onChange={event => setPrompt(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); build() } }}
-                className="min-h-[104px] w-full resize-y rounded-lg border-2 border-black bg-[#F7FBF8] p-3 text-[16px] leading-[1.6] text-[#111C15] outline-none placeholder:text-[#526E5B] focus:ring-2 focus:ring-black focus:ring-offset-2 focus:ring-offset-[#C8E6CF]"
-              />
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#2B4633]">Enter to build · Shift+Enter for a new line</span>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="flex items-center gap-2 rounded-lg border-2 border-black bg-[#7EE081] px-4 py-2.5 text-[15px] font-bold text-black shadow-[3px_3px_0_0_#111111] transition-transform hover:-translate-y-0.5 hover:bg-[#6BD66E] active:translate-y-0 active:shadow-none disabled:opacity-70"
-                >
-                  {busy ? <LoaderCircle size={17} className="animate-spin" /> : <ArrowUp size={17} />}
-                  Build prototype
+          <h1 className="ph-title" aria-label="Design, simulate and ship real circuits.">
+            <span className="ph-line" aria-hidden><span style={rise(2)}>Design, simulate</span></span>
+            <span className="ph-line" aria-hidden><span style={rise(3)}>and ship real</span></span>
+            <span className="ph-line" aria-hidden><span style={rise(4)}><em>circuits.</em></span></span>
+          </h1>
+
+          <p className="ph-lede ph-rise" style={rise(6)}>
+            Describe it in one sentence. WireUp picks the parts, wires the pins, writes the firmware, and runs it in a
+            real emulator — so you find the mistakes before you solder anything.
+          </p>
+
+          <form className="ph-glass ph-composer ph-rise" style={rise(7)} onSubmit={event => { event.preventDefault(); build() }}>
+            <label htmlFor="prototype-idea">Describe your circuit</label>
+            <textarea
+              id="prototype-idea"
+              ref={textarea}
+              className="ph-inset"
+              aria-label="Describe your hardware prototype"
+              placeholder="Build an Arduino circuit that blinks an LED and prints to the serial monitor…"
+              value={prompt}
+              maxLength={16000}
+              onChange={event => setPrompt(event.target.value)}
+              onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); build() } }}
+            />
+            <div className="ph-composer-foot">
+              <button type="submit" className="ph-build" disabled={busy}>
+                {busy ? <LoaderCircle size={17} className="ph-spin" /> : <ArrowUp size={17} strokeWidth={2.4} />}
+                {busy ? 'Creating workspace…' : 'Build prototype'}
+              </button>
+              <span className="ph-hint"><kbd>Enter</kbd> to build · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span>
+            </div>
+          </form>
+
+          {error && <p role="alert" className="ph-error">{error}</p>}
+
+          <ul className="ph-chips" aria-label="Example prompts">
+            {PROMPTS.map((value, index) => (
+              <li key={value}>
+                <button type="button" className="ph-glass ph-chip ph-rise" style={rise(8 + index * 0.5)} onClick={() => { setPrompt(value); textarea.current?.focus() }}>
+                  {value}
                 </button>
-              </div>
-            </form>
-
-            {error && <p role="alert" className="mt-4 rounded-lg border-2 border-red-700 bg-red-50 p-3 text-sm font-semibold text-red-900">{error}</p>}
-
-            <ul className="mt-4 flex flex-wrap gap-2" aria-label="Example prompts">
-              {PROMPTS.map(value => (
-                <li key={value}>
-                  <button
-                    onClick={() => { setPrompt(value); textarea.current?.focus() }}
-                    className="rounded-md border-2 border-black bg-[#F7FBF8] px-3 py-1.5 text-left text-[13px] font-medium hover:bg-white"
-                  >
-                    {value}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="lg:sticky lg:top-6">
-            <RunTerminal />
-            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[#44614D]">A real run — AVR8js on the board you pick</p>
-          </div>
+              </li>
+            ))}
+          </ul>
         </section>
+
+        <aside className="ph-showcase" style={rise(5)}>
+          <RunCard />
+        </aside>
       </main>
     </div>
   )
