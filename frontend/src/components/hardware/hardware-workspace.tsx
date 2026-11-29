@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, WheelEvent as ReactWheelEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Bot, Box, Activity, Grid3x3, Hand, Wifi, Copy, RotateCw, Cable, ArrowLeft, Check, ChevronDown, ChevronRight, CircuitBoard, Code2, Cpu, FlaskConical, FolderOpen, Globe, LoaderCircle, Maximize, Minus, Play, Plus, RefreshCw, Save, Search, Sliders, Square, Terminal, Trash2, Undo2, Waves, Wrench, X, Zap } from 'lucide-react'
+import { Bot, Box, Activity, Grid3x3, Hand, Wifi, Copy, RotateCw, Cable, ArrowLeft, Check, ChevronDown, ChevronRight, CircuitBoard, Code2, Cpu, FlaskConical, FolderOpen, Globe, LoaderCircle, Maximize, Minus, Moon, Play, Plus, RefreshCw, Save, Search, Sliders, Square, Sun, Terminal, Trash2, Undo2, Waves, Wrench, X, Zap } from 'lucide-react'
 import { ComponentRegistry } from '../../../../vendor/velxio/frontend/src/services/ComponentRegistry'
 import { artifactIsCurrent, catalogPins, catalogType, hardwareApi, HardwareApiError, isHardwareProject } from '../../lib/hardware'
 import { closeAllBackgroundTerminals, startBackgroundTerminal } from '../../lib/background-terminal'
@@ -16,6 +16,8 @@ import { readEspFirmwareWifi } from '../../hardware/espFirmwareWifi'
 import { HardwarePart } from '../../hardware/part'
 import { roundedWirePath } from '../../hardware/wire-path'
 import './hardware-workspace.css'
+import './hardware-theme.css'
+import { useTheme } from '../../lib/theme'
 import { WorkspaceLoading } from '../ui/workspace-loading'
 import { BoardFlashDialog } from '../ui/board-flash-dialog'
 import { visibleForBuilding } from '../../lib/simulation-catalog'
@@ -258,6 +260,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [wireColor, setWireColor] = useState('#a3e635')
+  const { theme, toggleTheme } = useTheme()
   const [serialInput, setSerialInput] = useState('')
   const [expression, setExpression] = useState('')
   const [toolOutput, setToolOutput] = useState('')
@@ -1211,6 +1214,15 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
         </div>
       )}
       <span className="hw-local"><span /> Local workspace</span>
+      <button
+        type="button"
+        className="hw-icon-button hw-theme-toggle"
+        aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+        onClick={toggleTheme}
+      >
+        {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+      </button>
       <Link to="/" className="hw-icon-button" aria-label="Back to chat"><ArrowLeft size={16} /></Link>
     </header>}
     {error && <div role="alert" className="hw-alert"><span>{error}</span>{dirty && project && <button onClick={() => { acceptProject(project, true); setError(''); setNotice('Loaded server firmware. Unsaved editor changes discarded.') }}>Load server firmware</button>}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}

@@ -2,11 +2,102 @@
   "version": 2,
   "skills": {
     "apple-design": {
-      "source": "emilkowalski/skills",
-      "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
+      "source": "dickwu/apple-design-skill",
+      "commit": "ab027f02f51572fcf494cbc182dd26b888a1d2bd",
       "sourceType": "github",
-      "skillPath": "skills/apple-design/SKILL.md",
-      "computedHash": "163ba8b42c7d9d5ccb08674266d4727c9ec610b9d876c906b1f29ce5e0d933da"
+      "skillPath": "SKILL.md",
+      "computedHash": "062014578059df4f38873a2469e4ce5a29e4f5625745ff2ee191a9a5d3276efa"
+    },
+    "apple-ui-audit": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-audit/SKILL.md",
+      "computedHash": "27852cdfdda003f915a47efcf670ad1dc3aa81011a9bdf917f61bab1df8c88ae"
+    },
+    "apple-ui-core": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-core/SKILL.md",
+      "computedHash": "46b3e7dc60f8e6061c3e135a74ff54f5cbb980c88ba2b7809f6cb1d7b2585e65"
+    },
+    "apple-ui-cross-platform": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-cross-platform/SKILL.md",
+      "computedHash": "09ede10705b514a62c3ece66cc59a989d2c3b9aaf06aa05d708e7281a8fa5179"
+    },
+    "apple-ui-figma-build": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-figma-build/SKILL.md",
+      "computedHash": "ba2ff5dfb16357267d09df8ba9a2a6b1e66e95defcc9243b68beb6080f6393a7"
+    },
+    "apple-ui-figma-to-code": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-figma-to-code/SKILL.md",
+      "computedHash": "00a9bc07dd6a18224a71659c22fb4d015d57aadd2576d8ddc9c04feb19a487f8"
+    },
+    "apple-ui-ios-ipados": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-ios-ipados/SKILL.md",
+      "computedHash": "10a51f89f1aa84bfdfe5ccae7056f4f96751ccbdbf8382eff656e875e34da545"
+    },
+    "apple-ui-macos": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-macos/SKILL.md",
+      "computedHash": "d205036bdb89b52ffcb2371553ea0d46be4ab2877afe04860e5f87a51be491e5"
+    },
+    "apple-ui-motion": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-motion/SKILL.md",
+      "computedHash": "e864354406d8471c055bc76226268d70f32f3680cb88845e35987071f2901642"
+    },
+    "apple-ui-setup": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-setup/SKILL.md",
+      "computedHash": "22fb9bec06b06c9a6ffb18e469e278c370bfae5b0c62ca9d833364f770a5bd18"
+    },
+    "apple-ui-swiftui": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-swiftui/SKILL.md",
+      "computedHash": "e9c63a3a7b054c4747d4f19e7e5567fd2a01cb03373e8b9ee0ac13aaa6f7594b"
+    },
+    "apple-ui-visionos": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-visionos/SKILL.md",
+      "computedHash": "c30dd75998a06d275a5ec17bd8ed7e9b438c3810afd2cdbe9b13f3d341b7f1ba"
+    },
+    "apple-ui-watchos": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-watchos/SKILL.md",
+      "computedHash": "e5d68f1be8d4729db919400361c3baa9adf50824fd180126410585a77c675541"
+    },
+    "apple-ui-web": {
+      "source": "crankyjediii/apple-ui-skills",
+      "commit": "b91ecfdb94617cbf6ca4845d11a353dcd27681b2",
+      "sourceType": "github",
+      "skillPath": "skills/apple-ui-web/SKILL.md",
+      "computedHash": "ceb0f3b34970a429d530e4a66009da95672bc1a3690670000f1172db365135b4"
     }
   }
 }
