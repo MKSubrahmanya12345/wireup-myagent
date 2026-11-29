@@ -28,24 +28,24 @@
   --ph-ink: 15 17 30;
   --ph-text: 30 33 52;
   --ph-muted: 92 97 122;
-  --ph-bg-a: #f6f7fc;
-  --ph-bg-b: #eceef9;
-  --ph-bg-c: #e6e9f6;
+  --ph-bg-a: #fdfdfc;
+  --ph-bg-b: #fbfbfa;
+  --ph-bg-c: #f8f7f9;
   --ph-panel: 255 255 255;
-  --ph-panel-a: 0.5;
-  --ph-panel-strong-a: 0.66;
+  --ph-panel-a: 0.62;
+  --ph-panel-strong-a: 0.78;
   --ph-edge: 255 255 255;
   --ph-edge-a: 0.75;
   --ph-hairline: 20 24 60;
   --ph-hairline-a: 0.07;
   --ph-specular: rgba(255, 255, 255, 0.95);
-  --ph-saturate: 210%;
-  --ph-shadow: 0 1px 1px rgba(20, 24, 60, 0.03), 0 2px 6px rgba(20, 24, 60, 0.04), 0 24px 60px -18px rgba(40, 48, 110, 0.2);
-  --ph-inset-bg: rgba(255, 255, 255, 0.62);
-  --ph-inset-edge: rgba(20, 24, 60, 0.08);
-  --ph-aura-strength: 0.55;
-  --ph-orb-edge: rgba(255, 255, 255, 0.85);
-  --ph-orb-fill: rgba(255, 255, 255, 0.55);
+  --ph-saturate: 140%;
+  --ph-shadow: 0 1px 1px rgba(20, 20, 40, 0.03), 0 2px 6px rgba(20, 20, 40, 0.03), 0 20px 50px -20px rgba(60, 50, 90, 0.12);
+  --ph-inset-bg: rgba(255, 255, 255, 0.75);
+  --ph-inset-edge: rgba(20, 20, 40, 0.07);
+  --ph-aura-strength: 0.12;
+  --ph-orb-edge: rgba(150, 140, 190, 0.07);
+  --ph-orb-fill: rgba(245, 242, 252, 0.5);
   --ph-button: #111322;
   --ph-button-text: #ffffff;
   --ph-display: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
@@ -84,6 +84,8 @@
   --ph-inset-bg: rgba(255, 255, 255, 0.05);
   --ph-inset-edge: rgba(255, 255, 255, 0.08);
   --ph-aura-strength: 0.42;
+  --ph-blob-violet-a: 0.75;
+  --ph-blob-blue-a: 0.55;
   --ph-orb-edge: rgba(255, 255, 255, 0.07);
   --ph-orb-fill: rgba(255, 255, 255, 0.025);
   --ph-button: #f4f5fc;
@@ -133,9 +135,9 @@
   opacity: var(--ph-aura-strength);
   animation: ph-drift 26s ease-in-out infinite alternate;
 }
-.ph-blob-violet { width: 46vw; height: 46vw; right: 2vw; top: 6vh; background: radial-gradient(circle, rgb(var(--ph-violet) / 0.75), transparent 68%); }
-.ph-blob-blue { width: 40vw; height: 40vw; left: -6vw; top: 42vh; background: radial-gradient(circle, rgb(var(--ph-blue) / 0.55), transparent 68%); animation-duration: 32s; animation-delay: -8s; }
-.ph-blob-mint { width: 30vw; height: 30vw; left: 34vw; top: -12vh; background: radial-gradient(circle, rgb(var(--ph-green) / 0.28), transparent 70%); animation-duration: 38s; animation-delay: -14s; }
+.ph-blob-violet { width: 46vw; height: 46vw; right: 2vw; top: 6vh; background: radial-gradient(circle, rgb(var(--ph-violet) / var(--ph-blob-violet-a, 0.5)), transparent 68%); }
+.ph-blob-blue { width: 40vw; height: 40vw; left: -6vw; top: 42vh; background: radial-gradient(circle, rgb(var(--ph-violet) / var(--ph-blob-blue-a, 0.35)), transparent 68%); animation-duration: 32s; animation-delay: -8s; }
+.ph-blob-mint { width: 30vw; height: 30vw; left: 34vw; top: -12vh; background: radial-gradient(circle, rgb(var(--ph-violet) / 0.2), transparent 70%); animation-duration: 38s; animation-delay: -14s; }
 .ph-cursor-aura {
   position: absolute;
   left: 0;
