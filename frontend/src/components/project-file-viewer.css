@@ -1,42 +1,42 @@
-.pfv{display:flex;flex-direction:column;height:100%;min-height:0;background:#121316;color:#ced1d7}
-.pfv-toolbar{display:flex;align-items:center;gap:6px;min-height:37px;padding:7px 10px;border-bottom:1px solid var(--hw-line);color:#a6a9b2}
-.pfv-toolbar select{flex:1;min-width:0;padding:5px 7px;border:1px solid #2c2e33;border-radius:5px;background:#1b1c20;color:#ced1d7;font-size:10px;outline:none}
-.pfv-project-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ced1d7;font-size:10px}
-.pfv-folder-label{flex:none;padding:2px 5px;border:1px solid #2c2e33;border-radius:4px;background:#1b1c20;color:#7f838d;font-size:9px}
-.pfv-toolbar button{display:grid;place-items:center;padding:5px;border:1px solid #2c2e33;border-radius:5px;background:#1b1c20;color:#a6a9b2;cursor:pointer}
-.pfv-toolbar button:hover{color:#fff;background:#23252a}
-.pfv-error{margin:0;padding:8px 10px;border-bottom:1px solid #5b2b2b;background:#2a1719;color:#f0a5a5;font-size:10px}
+.pfv{display:flex;flex-direction:column;height:100%;min-height:0;background:light-dark(#fdfefe,#131314);color:light-dark(#343435,#d0d1d2)}
+.pfv-toolbar{display:flex;align-items:center;gap:6px;min-height:37px;padding:7px 10px;border-bottom:1px solid var(--hw-line);color:light-dark(#515253,#a8a9ab)}
+.pfv-toolbar select{flex:1;min-width:0;padding:5px 7px;border:1px solid light-dark(#e6e7e8,#2e2e2f);border-radius:5px;background:light-dark(#f5f6f6,#1c1c1d);color:light-dark(#343435,#d0d1d2);font-size:10px;outline:none}
+.pfv-project-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:light-dark(#343435,#d0d1d2);font-size:10px}
+.pfv-folder-label{flex:none;padding:2px 5px;border:1px solid light-dark(#e6e7e8,#2e2e2f);border-radius:4px;background:light-dark(#f5f6f6,#1c1c1d);color:light-dark(#717274,#828385);font-size:9px}
+.pfv-toolbar button{display:grid;place-items:center;padding:5px;border:1px solid light-dark(#e6e7e8,#2e2e2f);border-radius:5px;background:light-dark(#f5f6f6,#1c1c1d);color:light-dark(#515253,#a8a9ab);cursor:pointer}
+.pfv-toolbar button:hover{color:light-dark(#161616,#ffffff);background:light-dark(#eeeeef,#252526)}
+.pfv-error{margin:0;padding:8px 10px;border-bottom:1px solid light-dark(#f5d3d2,#5b2b2b);background:light-dark(#fff1f2,#2a1719);color:light-dark(#6b2d30,#f0a5a5);font-size:10px}
 .pfv-empty{padding:12px;color:var(--hw-muted);font-size:10px}
-.pfv-files{flex:1;min-height:0;overflow:auto;padding:6px;background:#17181b}
-.pfv-files button{display:flex;align-items:center;gap:5px;width:100%;padding:6px;border:0;border-radius:5px;background:transparent;color:#a6a9b2;font-size:10px;text-align:left;cursor:pointer}
-.pfv-files button:hover{background:#23252a;color:#fff}
-.pfv-files button.active{background:#243244;color:#dbe9ff}
-.pfv-files button small{flex-basis:0;overflow:hidden;color:#70747c;font-size:8px;text-overflow:ellipsis;white-space:nowrap}
-.pfv-file-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:29px;padding:6px 9px;border-bottom:1px solid #333438;background:#252526;color:#cccccc;font-size:9px}
+.pfv-files{flex:1;min-height:0;overflow:auto;padding:6px;background:light-dark(#f9f9fa,#181819)}
+.pfv-files button{display:flex;align-items:center;gap:5px;width:100%;padding:6px;border:0;border-radius:5px;background:transparent;color:light-dark(#515253,#a8a9ab);font-size:10px;text-align:left;cursor:pointer}
+.pfv-files button:hover{background:light-dark(#eeeeef,#252526);color:light-dark(#161616,#ffffff)}
+.pfv-files button.active{background:light-dark(#d8eadb,#233627);color:light-dark(#19291c,#d9efdc)}
+.pfv-files button small{flex-basis:0;overflow:hidden;color:light-dark(#6e6e73,#737475);font-size:8px;text-overflow:ellipsis;white-space:nowrap}
+.pfv-file-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:29px;padding:6px 9px;border-bottom:1px solid light-dark(#e5e5e5,#333438);background:light-dark(#f3f3f3,#252526);color:light-dark(#3b3b3b,#cccccc);font-size:9px}
 .pfv-file-heading>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pfv-language{flex-shrink:0;padding:2px 5px;border:1px solid #3a3d44;border-radius:4px;background:#1e1e1e;color:#9cdcfe;font-size:8px;letter-spacing:.4px}
-.pfv-compile-badge{flex-shrink:0;padding:2px 5px;border:1px solid #3a5a3a;border-radius:4px;background:#1e2a1e;color:#89d486;font-size:8px;letter-spacing:.4px}
+.pfv-language{flex-shrink:0;padding:2px 5px;border:1px solid light-dark(#d8dbe2,#3a3d44);border-radius:4px;background:light-dark(#ffffff,#1e1e1e);color:light-dark(#001080,#9cdcfe);font-size:8px;letter-spacing:.4px}
+.pfv-compile-badge{flex-shrink:0;padding:2px 5px;border:1px solid light-dark(#a2c6a1,#3a5a3a);border-radius:4px;background:light-dark(#e5f1e5,#1e2a1e);color:light-dark(#005200,#89d486);font-size:8px;letter-spacing:.4px}
 .pfv-save-state{flex-shrink:0;font-size:8px;letter-spacing:.4px}
-.pfv-save-state.saving{color:#dcdcaa}.pfv-save-state.dirty{color:#d16969}.pfv-save-state.saved{color:#6a9955}
-.pfv-content-panel{background:#1e1e1e}
-.pfv-code{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden;background:#1e1e1e}
-.pfv-gutter{display:flex;flex:0 0 auto;flex-direction:column;overflow:auto;padding:10px 8px 10px 10px;border-right:1px solid #2b2b2b;background:#1e1e1e;color:#6e7681;font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-align:right;user-select:none;scrollbar-width:none}
+.pfv-save-state.saving{color:light-dark(#795e26,#dcdcaa)}.pfv-save-state.dirty{color:light-dark(#a31515,#d16969)}.pfv-save-state.saved{color:light-dark(#008000,#6a9955)}
+.pfv-content-panel{background:light-dark(#ffffff,#1e1e1e)}
+.pfv-code{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden;background:light-dark(#ffffff,#1e1e1e)}
+.pfv-gutter{display:flex;flex:0 0 auto;flex-direction:column;overflow:auto;padding:10px 8px 10px 10px;border-right:1px solid light-dark(#e5e5e5,#2b2b2b);background:light-dark(#ffffff,#1e1e1e);color:light-dark(#6e7681,#6e7681);font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-align:right;user-select:none;scrollbar-width:none}
 .pfv-gutter::-webkit-scrollbar{display:none}
 .pfv-code-editor{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden}
-.pfv-code-pre{position:absolute;inset:0;margin:0;padding:10px 12px;overflow:hidden;pointer-events:none;color:#d4d4d4;font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre}
+.pfv-code-pre{position:absolute;inset:0;margin:0;padding:10px 12px;overflow:hidden;pointer-events:none;color:light-dark(#1f1f1f,#d4d4d4);font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre}
 .pfv-code-pre code{font:inherit}
-.pfv-code-input{position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:10px 12px;border:0;outline:0;resize:none;background:transparent;color:transparent;caret-color:#d4d4d4;font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}
-.pfv-code-input::selection{background:#264f78}
+.pfv-code-input{position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:10px 12px;border:0;outline:0;resize:none;background:transparent;color:transparent;caret-color:light-dark(#1f1f1f,#d4d4d4);font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}
+.pfv-code-input::selection{background:light-dark(#add6ff,#264f78)}
 /* The hardware workspace styles its textareas; keep the code editor transparent. */
-.hardware-workspace textarea.pfv-code-input{padding:10px 12px;border:0;color:transparent;background:transparent;caret-color:#d4d4d4;font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.6}
-.pfv-code .token.comment,.pfv-code .token.prolog,.pfv-code .token.cdata{color:#6a9955;font-style:italic}
-.pfv-code .token.punctuation,.pfv-code .token.operator,.pfv-code .token.entity,.pfv-code .token.url{color:#d4d4d4}
-.pfv-code .token.keyword,.pfv-code .token.atrule,.pfv-code .token.attr-value,.pfv-code .token.directive,.pfv-code .token.preprocessor{color:#569cd6}
-.pfv-code .token.string,.pfv-code .token.char,.pfv-code .token.attr-name,.pfv-code .token.selector,.pfv-code .token.inserted{color:#ce9178}
-.pfv-code .token.number,.pfv-code .token.boolean,.pfv-code .token.constant{color:#b5cea8}
-.pfv-code .token.function,.pfv-code .token.function-variable{color:#dcdcaa}
-.pfv-code .token.class-name,.pfv-code .token.builtin,.pfv-code .token.maybe-class-name{color:#4ec9b0}
-.pfv-code .token.parameter,.pfv-code .token.variable,.pfv-code .token.property,.pfv-code .token.tag{color:#9cdcfe}
-.pfv-code .token.regex,.pfv-code .token.important,.pfv-code .token.deleted{color:#d16969}
+.hardware-workspace textarea.pfv-code-input{padding:10px 12px;border:0;color:transparent;background:transparent;caret-color:light-dark(#1f1f1f,#d4d4d4);font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.6}
+.pfv-code .token.comment,.pfv-code .token.prolog,.pfv-code .token.cdata{color:light-dark(#008000,#6a9955);font-style:italic}
+.pfv-code .token.punctuation,.pfv-code .token.operator,.pfv-code .token.entity,.pfv-code .token.url{color:light-dark(#1f1f1f,#d4d4d4)}
+.pfv-code .token.keyword,.pfv-code .token.atrule,.pfv-code .token.attr-value,.pfv-code .token.directive,.pfv-code .token.preprocessor{color:light-dark(#0000ff,#569cd6)}
+.pfv-code .token.string,.pfv-code .token.char,.pfv-code .token.attr-name,.pfv-code .token.selector,.pfv-code .token.inserted{color:light-dark(#a31515,#ce9178)}
+.pfv-code .token.number,.pfv-code .token.boolean,.pfv-code .token.constant{color:light-dark(#098658,#b5cea8)}
+.pfv-code .token.function,.pfv-code .token.function-variable{color:light-dark(#795e26,#dcdcaa)}
+.pfv-code .token.class-name,.pfv-code .token.builtin,.pfv-code .token.maybe-class-name{color:light-dark(#267f99,#4ec9b0)}
+.pfv-code .token.parameter,.pfv-code .token.variable,.pfv-code .token.property,.pfv-code .token.tag{color:light-dark(#001080,#9cdcfe)}
+.pfv-code .token.regex,.pfv-code .token.important,.pfv-code .token.deleted{color:light-dark(#a31515,#d16969)}
 .pfv-code .token.bold{font-weight:700}.pfv-code .token.italic{font-style:italic}
 .pfv-combined{display:flex;flex-direction:column;height:100%;min-height:0}.pfv-combined>.pfv-list{flex:0 0 35%}.pfv-combined>.pfv-content-panel{flex:1}

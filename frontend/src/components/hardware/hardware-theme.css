@@ -1,0 +1,399 @@
+/*
+  Project workspace — Apple HIG layer (apple-design + apple-ui-web skills),
+  matched to the WireUp installer: system font first, #f5f5f7 / white surfaces
+  in light, neutral graphite in dark, the installer's green accent, soft
+  contextual shadows, translucent chrome, segmented controls, 8–14px radii,
+  feedback on pointer-down, and reduced motion / transparency / contrast.
+
+  Appearance: <html data-theme="light|dark"> sets `color-scheme`; every color in
+  the workspace stylesheets is a `light-dark(LIGHT, DARK)` pair, so text and
+  backgrounds always flip together and never mix. Layout, order and content
+  are untouched — this file only restyles.
+*/
+
+:root { color-scheme: dark; }
+:root[data-theme='light'] { color-scheme: light; }
+
+.hardware-workspace {
+  /* Surfaces + text (Apple system palette) */
+  --hw-bg: light-dark(#f5f5f7, #0e0e0f);
+  --hw-panel: light-dark(#ffffff, #161617);
+  --hw-raised: light-dark(#f2f2f7, #202021);
+  --hw-hover: light-dark(#e9e9ee, #2a2a2c);
+  --hw-press: light-dark(#e3e3e8, #323234);
+  --hw-line: light-dark(#e5e5ea, #29292b);
+  --hw-line-strong: light-dark(#d2d2d7, #3a3a3c);
+  --hw-text: light-dark(#1d1d1f, #f5f5f7);
+  --hw-muted: light-dark(#6e6e73, #98989d);
+  /* Installer green: tinted text/indicators vs. filled buttons */
+  --hw-accent: light-dark(#248a3d, #30d158);
+  --hw-accent-fill: light-dark(#28a745, #2fa84f);
+  --hw-accent-fill-hover: light-dark(#23963e, #36b85a);
+  --hw-accent-fill-press: light-dark(#1f8236, #2a9746);
+  --hw-accent-soft: light-dark(rgba(52, 199, 89, 0.14), rgba(48, 209, 88, 0.18));
+  --hw-focus: light-dark(rgba(52, 199, 89, 0.45), rgba(48, 209, 88, 0.5));
+  /* Materials + depth */
+  --hw-material: light-dark(rgba(255, 255, 255, 0.72), rgba(28, 28, 30, 0.72));
+  --hw-material-solid: light-dark(#ffffff, #1c1c1e);
+  --hw-shadow-btn: 0 1px 2px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.4));
+  --hw-shadow-card: 0 1px 2px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.3));
+  --hw-shadow-float: 0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.3)), 0 12px 40px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.55));
+  --hw-r-ctrl: 8px;
+  --hw-r-card: 12px;
+  --hw-r-float: 14px;
+  --hw-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --hw-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  background: var(--hw-bg);
+  color: var(--hw-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Geist Variable', system-ui, sans-serif;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.25s var(--hw-ease), color 0.25s var(--hw-ease);
+}
+
+/* ── Controls ──────────────────────────────────────────────────────────── */
+.hardware-workspace button {
+  border-radius: var(--hw-r-ctrl);
+  transition: background-color 0.2s var(--hw-ease), border-color 0.2s var(--hw-ease), color 0.2s var(--hw-ease), box-shadow 0.1s ease-out, transform 0.1s ease-out, opacity 0.2s var(--hw-ease);
+}
+.hardware-workspace button:hover:not(:disabled) { border-color: var(--hw-line-strong); }
+.hardware-workspace input,
+.hardware-workspace select,
+.hardware-workspace textarea {
+  border-radius: var(--hw-r-ctrl);
+  transition: border-color 0.2s var(--hw-ease), box-shadow 0.2s var(--hw-ease);
+}
+.hardware-workspace input:focus,
+.hardware-workspace select:focus,
+.hardware-workspace textarea:not(.pfv-code-input):not(.chat-composer-input):focus {
+  border-color: var(--hw-accent);
+  box-shadow: 0 0 0 3px var(--hw-accent-soft);
+}
+.hardware-workspace :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--hw-focus);
+  outline-offset: 1px;
+}
+
+/* Feedback lands on pointer-down (never on positioned pins/handles). */
+.hardware-workspace :is(.hw-actions button, .hw-primary, .hw-icon-button, .hw-sensor-action-btn, .hw-sensor-save-btn, .hw-agent-input button, .hw-output-actions button, .hw-serial-send button, .hw-calculator button):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Primary — the installer's filled green button. */
+.hardware-workspace .hw-primary {
+  background: var(--hw-accent-fill);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(52, 199, 89, 0.35);
+}
+.hardware-workspace .hw-primary:hover:not(:disabled) {
+  background: var(--hw-accent-fill-hover);
+  border-color: transparent;
+}
+.hardware-workspace .hw-primary:active:not(:disabled) { background: var(--hw-accent-fill-press); }
+
+.hw-actions button { border-radius: var(--hw-r-ctrl); box-shadow: var(--hw-shadow-btn); }
+.hardware-workspace .hw-sketch-footer button,
+.hw-firmware-config footer .hw-config-compile {
+  border-color: transparent;
+  background: var(--hw-accent-fill);
+  color: #ffffff;
+  font-weight: 600;
+}
+.hardware-workspace .hw-sketch-footer button:hover:not(:disabled),
+.hw-firmware-config footer .hw-config-compile:hover:not(:disabled) { background: var(--hw-accent-fill-hover); border-color: transparent; }
+.hardware-workspace .hw-stop { box-shadow: none; }
+
+/* ── Chrome (translucent material) ────────────────────────────────────── */
+.hw-header {
+  background: var(--hw-material);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+.hw-brand span {
+  font: 700 15px/1.2 var(--hw-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hw-text);
+}
+.hw-brand img { border-radius: 7px; }
+.hw-project-title { font-weight: 600; letter-spacing: -0.01em; color: var(--hw-text); }
+.hw-project-link { transition: color 0.2s var(--hw-ease); }
+.hw-project-link:hover { color: var(--hw-text) !important; }
+
+.hw-icon-button,
+.hardware-workspace .hw-icon-button {
+  padding: 0;
+  border: 1px solid var(--hw-line);
+  border-radius: var(--hw-r-ctrl);
+  background: var(--hw-raised);
+  color: var(--hw-text);
+  box-shadow: var(--hw-shadow-btn);
+  transition: background-color 0.2s var(--hw-ease), transform 0.1s ease-out;
+}
+.hw-icon-button:hover,
+.hardware-workspace .hw-icon-button:hover:not(:disabled) { background: var(--hw-hover); }
+
+.hw-theme-toggle svg { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.hw-theme-toggle:hover svg { transform: rotate(18deg); }
+
+.hw-chip {
+  padding: 3px 8px;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--hw-accent-soft);
+  color: var(--hw-accent);
+  font-weight: 600;
+}
+.hw-local > span { background: var(--hw-accent); box-shadow: 0 0 0 3px var(--hw-accent-soft); }
+
+.hw-toolbar { background: var(--hw-panel); }
+
+/* Segmented controls: view tabs, file/android flipper, hardware/software. */
+.hw-view-tabs,
+.hardware-workspace .hw-panel-flipper,
+.hw-surface-toggle {
+  align-self: center;
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: light-dark(#e9e9ee, #262628);
+}
+.hw-view-tabs { height: auto; min-height: 30px; }
+.hardware-workspace .hw-view-tabs button,
+.hardware-workspace .hw-panel-flipper button,
+.hardware-workspace .hw-surface-toggle button {
+  min-height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hw-muted);
+  font-weight: 500;
+  box-shadow: none;
+}
+.hardware-workspace .hw-panel-flipper button { min-height: 22px; padding: 0 9px; }
+.hardware-workspace .hw-view-tabs button:hover:not(:disabled),
+.hardware-workspace .hw-panel-flipper button:hover:not(:disabled),
+.hardware-workspace .hw-surface-toggle button:hover:not(:disabled):not(.active) {
+  background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+  color: var(--hw-text);
+}
+.hardware-workspace .hw-view-tabs button[aria-selected=true],
+.hardware-workspace .hw-panel-flipper button[aria-selected=true],
+.hardware-workspace .hw-surface-toggle button.active {
+  background: light-dark(#ffffff, #48484a);
+  color: var(--hw-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+@media (max-width: 600px) {
+  .hardware-workspace .hw-view-tabs button { flex: 1; }
+}
+
+/* Underline tabs (console, mobile) pick up the accent. */
+.hardware-workspace .hw-dock nav button.active,
+.hardware-workspace .hw-mobile-tabs button.active { color: var(--hw-accent); border-bottom-color: var(--hw-accent); }
+
+/* ── Notices ───────────────────────────────────────────────────────────── */
+.hw-alert { background: light-dark(rgba(255, 69, 58, 0.1), rgba(255, 69, 58, 0.14)); color: light-dark(#b42318, #ff9f99); border-color: light-dark(rgba(255, 69, 58, 0.25), rgba(255, 69, 58, 0.3)); }
+.hw-notice { background: var(--hw-accent-soft); color: light-dark(#1d6b31, #8be3a3); border-color: light-dark(rgba(52, 199, 89, 0.3), rgba(48, 209, 88, 0.3)); }
+
+/* ── Sidebar: search, catalog, components ────────────────────────────── */
+.hw-sidebar,
+.hw-left-column { background: var(--hw-panel); }
+.hw-panel-heading { color: var(--hw-text); font-weight: 600; letter-spacing: -0.01em; }
+.hw-search {
+  border-radius: 9px;
+  border-color: transparent;
+  background: light-dark(rgba(118, 118, 128, 0.12), rgba(118, 118, 128, 0.24));
+  transition: box-shadow 0.2s var(--hw-ease);
+}
+.hw-search:focus-within { box-shadow: 0 0 0 3px var(--hw-accent-soft); }
+.hw-search input:focus { box-shadow: none; }
+.hw-category {
+  border-radius: var(--hw-r-card);
+  background: var(--hw-raised);
+  box-shadow: var(--hw-shadow-card);
+}
+.hw-category summary { font-weight: 600; }
+.hw-category summary > span { border-radius: 999px; padding: 1px 6px; }
+.hw-category summary > svg { transition: transform 0.2s var(--hw-ease); }
+.hardware-workspace .hw-catalog-card { border-radius: 10px; }
+.hardware-workspace .hw-catalog-card:hover:not(:disabled) { background: var(--hw-hover); border-color: transparent; }
+.hw-catalog-art { border-radius: 10px; }
+:root[data-theme='light'] .hw-catalog-art > img { filter: none; }
+.hw-card-add { color: var(--hw-accent); }
+.hw-component-list button { border-radius: var(--hw-r-ctrl) !important; }
+.hw-component-list button.active { background: var(--hw-accent-soft) !important; color: var(--hw-accent); }
+.hw-component-list svg { color: var(--hw-accent); }
+
+/* ── Canvas: the dotted grid geometry (19px pitch, .65px dots) is unchanged ─ */
+.hw-canvas-part.selected {
+  border-color: color-mix(in srgb, var(--hw-accent) 55%, transparent);
+  outline-color: color-mix(in srgb, var(--hw-accent) 12%, transparent);
+  border-radius: 6px;
+}
+.hardware-workspace .hw-part-handle {
+  border-radius: 6px;
+  border-color: var(--hw-line-strong);
+  background: var(--hw-material);
+  color: var(--hw-text);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--hw-shadow-btn);
+}
+
+/* Floating glass toolbar (floating control → glass is appropriate). */
+.hw-floating-tools {
+  height: 40px;
+  border: 0.5px solid var(--hw-line-strong);
+  border-radius: var(--hw-r-float);
+  background: var(--hw-material);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--hw-shadow-float);
+}
+.hardware-workspace .hw-floating-tools button { border-radius: var(--hw-r-ctrl); }
+.hw-floating-tools i { background: var(--hw-line-strong); }
+.hw-tool-active,
+.hw-inputs-btn-active { color: var(--hw-accent) !important; background: var(--hw-accent-soft) !important; border-radius: var(--hw-r-ctrl) !important; }
+
+.hw-canvas-hint { background: var(--hw-panel); border-top-color: var(--hw-line); }
+
+/* Popovers, sheets, dialogs */
+.hw-board-flash,
+.hw-sensor-popup,
+.hw-wire-details,
+.hw-firmware-config {
+  border: 0.5px solid var(--hw-line-strong);
+  border-radius: var(--hw-r-float);
+  box-shadow: var(--hw-shadow-float);
+}
+.hw-board-flash,
+.hw-firmware-config { background: var(--hw-material-solid); color: var(--hw-text); }
+.hw-sensor-popup {
+  background: light-dark(rgba(255, 255, 255, 0.86), rgba(28, 28, 30, 0.9));
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+.hw-sensor-popup-header { background: transparent; }
+.hw-sketch-dialog { border-left-color: var(--hw-line-strong); box-shadow: var(--hw-shadow-float); }
+.hw-scope-dialog { border-color: var(--hw-line-strong); border-radius: var(--hw-r-float); box-shadow: var(--hw-shadow-float); }
+.hw-sketch-dialog::backdrop,
+.hw-scope-dialog::backdrop,
+.hw-board-flash::backdrop { background: light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.55)); backdrop-filter: blur(4px); }
+
+.hardware-workspace .hw-sensor-segmented { border-radius: 9px; padding: 2px; border: 0; background: light-dark(#e9e9ee, #262628); }
+.hardware-workspace .hw-sensor-segmented button { border-radius: 7px; }
+.hardware-workspace .hw-sensor-segmented button.is-active { background: light-dark(#ffffff, #48484a); color: var(--hw-text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.hardware-workspace .hw-sensor-slider { accent-color: var(--hw-accent); }
+.hardware-workspace .hw-sensor-part-tab.is-active { border-color: var(--hw-accent); background: var(--hw-accent-soft); color: var(--hw-text); }
+
+/* ── Console dock + status bar ───────────────────────────────────────── */
+.hw-dock { background: var(--hw-panel); }
+.hw-dock > nav { border-bottom-color: var(--hw-line); }
+.hardware-workspace .hw-dock nav button { font-weight: 500; transition: color 0.2s var(--hw-ease), border-color 0.2s var(--hw-ease); }
+.hardware-workspace .hw-dock nav button:hover:not(:disabled):not(.active) { color: var(--hw-text); background: none; }
+.hw-agent-input input { border-radius: var(--hw-r-ctrl); }
+.hw-agent-input input:focus { box-shadow: 0 0 0 3px var(--hw-accent-soft); }
+.hw-agent-user { color: var(--hw-accent); }
+.hw-statusbar { background: var(--hw-panel); }
+.hw-statusbar .hw-connected i { background: var(--hw-accent); box-shadow: 0 0 0 2px var(--hw-accent-soft); }
+
+/* Resizers: a calm accent hairline on hover. */
+.hw-resizer:hover::before,
+.hw-left-split:hover::before,
+.hw-left-split[data-active=true]::before { background: var(--hw-accent); }
+
+/* Scrollbars: thin, rounded, overlay-like. */
+.hardware-workspace ::-webkit-scrollbar { width: 8px; height: 8px; }
+.hardware-workspace ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: light-dark(rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.2)) padding-box;
+}
+.hardware-workspace ::-webkit-scrollbar-thumb:hover { background-color: light-dark(rgba(0, 0, 0, 0.36), rgba(255, 255, 255, 0.32)); }
+
+/* Utility-class colors in workspace markup (error card, Android sim, dialogs)
+   follow the theme too, so no dark chip is left on a light page. */
+.hardware-workspace .bg-\[\#0d0e10\] { background-color: light-dark(#ffffff,#0e0e0e); }
+.hardware-workspace .bg-\[\#111216\] { background-color: light-dark(#fefeff,#121213); }
+.hardware-workspace .bg-\[\#121316\] { background-color: light-dark(#fdfefe,#131314); }
+.hardware-workspace .bg-\[\#151619\] { background-color: light-dark(#fbfbfc,#161617); }
+.hardware-workspace .bg-\[\#202227\] { background-color: light-dark(#f0f1f2,#222223); }
+.hardware-workspace .bg-\[\#26374d\] { background-color: light-dark(#d2e8d5,#253d29); }
+.hardware-workspace .bg-\[\#2a191b\] { background-color: light-dark(#f6f3f3,#211d1e); }
+.hardware-workspace .bg-\[\#4a8fd9\] { background-color: var(--hw-accent-fill); }
+.hardware-workspace .bg-\[\#777b85\] { background-color: light-dark(#7a7b7d,#7a7b7d); }
+.hardware-workspace .bg-\[\#7fd6a1\] { background-color: light-dark(#005125,#7fd6a1); }
+.hardware-workspace .border-\[\#28292e\] { border-color: light-dark(#eaebec,#29292a); }
+.hardware-workspace .border-\[\#2c2e33\] { border-color: light-dark(#e6e7e8,#2e2e2f); }
+.hardware-workspace .border-\[\#33353b\] { border-color: light-dark(#e1e1e2,#353536); }
+.hardware-workspace .border-\[\#34373e\] { border-color: light-dark(#dfe0e1,#363738); }
+.hardware-workspace .border-\[\#4a78c4\] { border-color: light-dark(#3d9352,#378d4d); }
+.hardware-workspace .border-\[\#5b3333\] { border-color: light-dark(#eecdcc,#5b3333); }
+.hardware-workspace .text-\[\#4d525c\] { color: light-dark(#8e8e93,#515254); }
+.hardware-workspace .text-\[\#6b6e76\] { color: light-dark(#6e6e73,#6d6e70); }
+.hardware-workspace .text-\[\#7fa8dc\] { color: light-dark(#2d6339,#7db587); }
+.hardware-workspace .text-\[\#7fd6a1\] { color: light-dark(#005125,#7fd6a1); }
+.hardware-workspace .text-\[\#8f929a\] { color: light-dark(#646566,#919294); }
+.hardware-workspace .text-\[\#9cc4ef\] { color: light-dark(#204c2a,#9fcea6); }
+.hardware-workspace .text-\[\#c9cdd2\] { color: light-dark(#373738,#cccdce); }
+.hardware-workspace .text-\[\#d5d8de\] { color: light-dark(#2f2f30,#d7d8d9); }
+.hardware-workspace .text-\[\#d9e8fa\] { color: light-dark(#242629,#e4e7ea); }
+.hardware-workspace .text-\[\#f0a9a9\] { color: light-dark(#672d30,#f0a9a9); }
+.hardware-workspace .hover\:bg-\[\#2b2e35\]:hover { background-color: light-dark(#e6e7e8,#2d2e2f); }
+.hardware-workspace .rounded-xl.bg-\[\#151619\] { background-color: var(--hw-panel); box-shadow: var(--hw-shadow-float); }
+
+/* Serial plotter SVG presentation colors. */
+.hw-plotter-svg line[stroke='#282d38'] { stroke: light-dark(#e5e5ea, #282d38); }
+.hw-plotter-svg text[fill='#868d9b'] { fill: light-dark(#6e6e73, #868d9b); }
+.hw-plotter-svg line[stroke='#93c5fd88'] { stroke: light-dark(#248a3d88, #30d15888); }
+.hw-plotter-svg circle[stroke='#0f1116'] { stroke: light-dark(#ffffff, #0f1116); }
+
+/* Wire endpoint label drawn in SVG over the canvas. */
+.hw-wires circle[fill='#0e1722'] { fill: light-dark(#ffffff, #0e1722); stroke: light-dark(#248a3d, #c0e2ff); }
+.hw-wires rect[fill='#1c2d40'] { fill: light-dark(#ffffff, #1c2d40); stroke: light-dark(#d2d2d7, #7899bc); }
+.hw-wires text[fill='#e7f3ff'] { fill: light-dark(#1d1d1f, #e7f3ff); }
+
+/* ── Accessibility preferences ────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .hardware-workspace,
+  .hardware-workspace button,
+  .hardware-workspace input,
+  .hardware-workspace select,
+  .hardware-workspace textarea,
+  .hw-theme-toggle svg,
+  .hw-category summary > svg { transition: none; }
+  .hardware-workspace button:active { transform: none !important; }
+  .hw-theme-toggle:hover svg { transform: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .hw-header,
+  .hw-floating-tools,
+  .hw-sensor-popup,
+  .hardware-workspace .hw-part-handle {
+    background: var(--hw-material-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .hardware-workspace {
+    --hw-line: light-dark(rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.35));
+    --hw-line-strong: light-dark(rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.5));
+    --hw-muted: light-dark(#3a3a3c, #c7c7cc);
+  }
+  .hw-floating-tools,
+  .hw-sensor-popup,
+  .hw-board-flash,
+  .hw-category { box-shadow: none; border: 1px solid var(--hw-line-strong); }
+}

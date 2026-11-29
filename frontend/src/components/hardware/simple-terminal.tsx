@@ -4,11 +4,18 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { apiHeaders, apiUrl } from '../../lib/api-base'
 import { opencodeSessionId } from '../../lib/background-terminal'
+import { currentTheme } from '../../lib/theme'
 
 export interface SimpleTerminalProps {
   projectId: string
   sessionId: string | null
   active: boolean
+}
+
+// xterm paints its own canvas, so it follows the workspace appearance in JS.
+const TERMINAL_THEMES = {
+  dark: { background: '#000000', foreground: '#d4d4d4', cursor: '#d4d4d4', selectionBackground: '#264f78' },
+  light: { background: '#ffffff', foreground: '#1d1d1f', cursor: '#1d1d1f', selectionBackground: '#add6ff' },
 }
 
 const FAST_POLL_MS = 140
@@ -58,8 +65,10 @@ export function SimpleTerminal({ projectId, sessionId, active }: SimpleTerminalP
       cursorBlink: true,
       fontFamily: 'Consolas, "DejaVu Sans Mono", monospace',
       fontSize: 11,
-      theme: { background: '#000000', foreground: '#d4d4d4', cursor: '#d4d4d4', selectionBackground: '#264f78' },
+      theme: TERMINAL_THEMES[currentTheme()],
     })
+    const themeObserver = new MutationObserver(() => { terminal.options.theme = TERMINAL_THEMES[currentTheme()] })
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(host)
@@ -107,6 +116,7 @@ export function SimpleTerminal({ projectId, sessionId, active }: SimpleTerminalP
     return () => {
       if (fitFrame !== undefined) cancelAnimationFrame(fitFrame)
       observer.disconnect()
+      themeObserver.disconnect()
       dataSubscription.dispose()
       resizeSubscription.dispose()
       terminal.dispose()
