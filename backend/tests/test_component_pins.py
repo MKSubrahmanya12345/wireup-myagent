@@ -20,7 +20,7 @@ SOURCE = json.loads((ROOT / DATA['provenance']['catalog']).read_text(encoding='u
 
 def test_catalog_schema_and_provenance():
     assert DATA['schema_version'] == 1
-    assert len(SOURCE) == len(DATA['components']) == DATA['counts']['catalog'] == 158
+    assert len(SOURCE) == len(DATA['components']) == DATA['counts']['catalog'] == 163
     assert set(DATA['components']) == {part['id'] for part in SOURCE}
     for key in ('catalog', 'registration'):
         assert hashlib.sha256((ROOT / DATA['provenance'][key]).read_bytes()).hexdigest() == DATA['provenance'][key + 'Sha256']

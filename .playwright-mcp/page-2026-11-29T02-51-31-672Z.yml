@@ -1,0 +1,1262 @@
+- main [ref=f6e3]:
+  - generic [ref=f6e4]:
+    - link "WireUp home" [ref=f6e5] [cursor=pointer]:
+      - /url: /
+      - generic [ref=f6e6]: WireUp
+    - link "Projects" [ref=f6e8] [cursor=pointer]:
+      - /url: /projects
+    - generic [ref=f6e25]: Hi
+    - generic [ref=f6e26]: arduino-uno
+    - generic [ref=f6e11]: Local workspace
+    - link "Back to chat" [ref=f6e13] [cursor=pointer]:
+      - /url: /
+  - generic [ref=f6e27]:
+    - separator "Resize catalog column" [ref=f6e28]
+    - separator "Resize file viewer" [ref=f6e29]
+    - complementary [ref=f6e30]:
+      - generic [ref=f6e31]:
+        - generic [ref=f6e32]:
+          - text: Components
+          - generic [ref=f6e36]: "3"
+          - button "Close catalog and files" [ref=f6e37] [cursor=pointer]
+        - textbox "Search components" [ref=f6e45]:
+          - /placeholder: Search catalog…
+        - generic [ref=f6e46]:
+          - group [ref=f6e47]:
+            - generic "sensor 1" [ref=f6e48] [cursor=pointer]:
+              - text: sensor
+              - generic [ref=f6e49]: "1"
+            - button "Add BMP280 (Pressure + Temp) sensor" [ref=f6e53] [cursor=pointer]:
+              - strong [ref=f6e55]: BMP280 (Pressure + Temp)
+              - generic [ref=f6e56]: Peripheral simulation
+          - group [ref=f6e58]:
+            - generic "electromech 3" [ref=f6e59] [cursor=pointer]:
+              - text: electromech
+              - generic [ref=f6e60]: "3"
+            - generic [ref=f6e63]:
+              - button "Add L293D (Dual H-Bridge Motor Driver) electromech" [ref=f6e64] [cursor=pointer]:
+                - strong [ref=f6e66]: L293D (Dual H-Bridge Motor Driver)
+                - generic [ref=f6e67]: 16 verified pins · simulation not integrated
+              - button "Add Relay (SPDT) electromech" [ref=f6e69] [cursor=pointer]:
+                - strong [ref=f6e71]: Relay (SPDT)
+                - generic [ref=f6e72]: 5 verified pins · simulation not integrated
+              - button "Add TB6612FNG Dual Motor Driver electromech" [ref=f6e74] [cursor=pointer]:
+                - strong [ref=f6e76]: TB6612FNG Dual Motor Driver
+                - generic [ref=f6e77]: 14 verified pins · simulation not integrated
+          - group [ref=f6e79]:
+            - generic "Microcontrollers 7" [ref=f6e80] [cursor=pointer]:
+              - text: Microcontrollers
+              - generic [ref=f6e81]: "7"
+            - generic [ref=f6e84]:
+              - button "Add Arduino Uno boards" [disabled] [ref=f6e85]:
+                - strong [ref=f6e87]: Arduino Uno
+                - generic [ref=f6e88]: Browser simulation
+              - button "Add Arduino Nano (ATmega328P) boards" [ref=f6e90] [cursor=pointer]:
+                - strong [ref=f6e92]: Arduino Nano (ATmega328P)
+                - generic [ref=f6e93]: Browser simulation
+              - button "Add Arduino Mega 2560 boards" [ref=f6e95] [cursor=pointer]:
+                - strong [ref=f6e97]: Arduino Mega 2560
+                - generic [ref=f6e98]: Browser simulation
+              - button "Add ESP32 DevKit V1 boards" [ref=f6e100] [cursor=pointer]:
+                - strong [ref=f6e102]: ESP32 DevKit V1
+                - generic [ref=f6e103]: Compile · emulator setup needed
+              - button "Add ESP32 DevKit C V4 boards" [ref=f6e105] [cursor=pointer]:
+                - strong [ref=f6e107]: ESP32 DevKit C V4
+                - generic [ref=f6e108]: Compile · emulator setup needed
+              - button "Add ESP32-S3 DevKitC-1 boards" [ref=f6e110] [cursor=pointer]:
+                - strong [ref=f6e112]: ESP32-S3 DevKitC-1
+                - generic [ref=f6e113]: Browser simulation
+              - button "Add ESP32-C3 DevKitM-1 boards" [ref=f6e115] [cursor=pointer]:
+                - strong [ref=f6e117]: ESP32-C3 DevKitM-1
+                - generic [ref=f6e118]: Browser simulation
+          - group [ref=f6e120]:
+            - generic "Inputs 6" [ref=f6e121] [cursor=pointer]:
+              - text: Inputs
+              - generic [ref=f6e122]: "6"
+            - generic [ref=f6e125]:
+              - button "Add DIP Switch 8 input" [ref=f6e126] [cursor=pointer]:
+                - strong [ref=f6e128]: DIP Switch 8
+                - generic [ref=f6e129]: Peripheral simulation
+              - button "Add KY-040 Rotary Encoder input" [ref=f6e131] [cursor=pointer]:
+                - strong [ref=f6e133]: KY-040 Rotary Encoder
+                - generic [ref=f6e134]: Peripheral simulation
+              - button "Add Membrane Keypad input" [ref=f6e136] [cursor=pointer]:
+                - strong [ref=f6e138]: Membrane Keypad
+                - generic [ref=f6e139]: Peripheral simulation
+              - button "Add Potentiometer input" [ref=f6e141] [cursor=pointer]:
+                - strong [ref=f6e143]: Potentiometer
+                - generic [ref=f6e144]: Peripheral simulation
+              - button "Add Pushbutton input" [ref=f6e146] [cursor=pointer]:
+                - strong [ref=f6e148]: Pushbutton
+                - generic [ref=f6e149]: 4 verified pins · simulation not integrated
+              - button "Add Slide Switch input" [ref=f6e151] [cursor=pointer]:
+                - strong [ref=f6e153]: Slide Switch
+                - generic [ref=f6e154]: Peripheral simulation
+          - group [ref=f6e156]:
+            - generic "Outputs 5" [ref=f6e157] [cursor=pointer]:
+              - text: Outputs
+              - generic [ref=f6e158]: "5"
+            - generic [ref=f6e161]:
+              - button "Add Buzzer output" [ref=f6e162] [cursor=pointer]:
+                - strong [ref=f6e164]: Buzzer
+                - generic [ref=f6e165]: 2 verified pins · simulation not integrated
+              - button "Add LED output" [ref=f6e167] [cursor=pointer]:
+                - strong [ref=f6e169]: LED
+                - generic [ref=f6e170]: 2 verified pins · simulation not integrated
+              - button "Add Led Bar Graph output" [ref=f6e172] [cursor=pointer]:
+                - strong [ref=f6e174]: Led Bar Graph
+                - generic [ref=f6e175]: Peripheral simulation
+              - button "Add Neopixel output" [ref=f6e177] [cursor=pointer]:
+                - strong [ref=f6e179]: Neopixel
+                - generic [ref=f6e180]: Peripheral simulation
+              - button "Add RGB Led output" [ref=f6e182] [cursor=pointer]:
+                - strong [ref=f6e184]: RGB Led
+                - generic [ref=f6e185]: Peripheral simulation
+          - group [ref=f6e187]:
+            - generic "Sensors 9" [ref=f6e188] [cursor=pointer]:
+              - text: Sensors
+              - generic [ref=f6e189]: "9"
+            - generic [ref=f6e192]:
+              - button "Add DHT22 sensors" [ref=f6e193] [cursor=pointer]:
+                - strong [ref=f6e195]: DHT22
+                - generic [ref=f6e196]: Peripheral simulation
+              - button "Add GPS NEO-6M sensors" [ref=f6e198] [cursor=pointer]:
+                - strong [ref=f6e200]: GPS NEO-6M
+                - generic [ref=f6e201]: 4 verified pins · simulation not integrated
+              - button "Add HC-SR04 sensors" [ref=f6e203] [cursor=pointer]:
+                - strong [ref=f6e205]: HC-SR04
+                - generic [ref=f6e206]: Peripheral simulation
+              - button "Add Heart Beat Sensor sensors" [ref=f6e208] [cursor=pointer]:
+                - strong [ref=f6e210]: Heart Beat Sensor
+                - generic [ref=f6e211]: 3 verified pins · simulation not integrated
+              - button "Add MPU6050 sensors" [ref=f6e213] [cursor=pointer]:
+                - strong [ref=f6e215]: MPU6050
+                - generic [ref=f6e216]: Peripheral simulation
+              - button "Add NTC Temperature Sensor sensors" [ref=f6e218] [cursor=pointer]:
+                - strong [ref=f6e220]: NTC Temperature Sensor
+                - generic [ref=f6e221]: Peripheral simulation
+              - button "Add PIR Motion Sensor sensors" [ref=f6e223] [cursor=pointer]:
+                - strong [ref=f6e225]: PIR Motion Sensor
+                - generic [ref=f6e226]: Peripheral simulation
+              - button "Add Photodiode sensors" [ref=f6e228] [cursor=pointer]:
+                - strong [ref=f6e230]: Photodiode
+                - generic [ref=f6e231]: 2 verified pins · simulation not integrated
+              - button "Add Photoresistor Sensor sensors" [ref=f6e233] [cursor=pointer]:
+                - strong [ref=f6e235]: Photoresistor Sensor
+                - generic [ref=f6e236]: Peripheral simulation
+          - group [ref=f6e238]:
+            - generic "Displays 15" [ref=f6e239] [cursor=pointer]:
+              - text: Displays
+              - generic [ref=f6e240]: "15"
+            - generic [ref=f6e243]:
+              - button "Add ILI9341 displays" [ref=f6e244] [cursor=pointer]:
+                - strong [ref=f6e246]: ILI9341
+                - generic [ref=f6e247]: Peripheral simulation
+              - button "Add LCD 16x2 (I2C) displays" [ref=f6e249] [cursor=pointer]:
+                - strong [ref=f6e251]: LCD 16x2 (I2C)
+                - generic [ref=f6e252]: Peripheral simulation
+              - button "Add LCD 20x4 (I2C) displays" [ref=f6e254] [cursor=pointer]:
+                - strong [ref=f6e256]: LCD 20x4 (I2C)
+                - generic [ref=f6e257]: Peripheral simulation
+              - button "Add LCD1602 displays" [ref=f6e259] [cursor=pointer]:
+                - strong [ref=f6e261]: LCD1602
+                - generic [ref=f6e262]: 16 verified pins · simulation not integrated
+              - button "Add LCD2004 displays" [ref=f6e264] [cursor=pointer]:
+                - strong [ref=f6e266]: LCD2004
+                - generic [ref=f6e267]: 16 verified pins · simulation not integrated
+              - button "Add SSD1306 OLED displays" [ref=f6e269] [cursor=pointer]:
+                - strong [ref=f6e271]: SSD1306 OLED
+                - generic [ref=f6e272]: Peripheral simulation
+              - button "Add SSD1306 OLED (I2C, 4-pin) displays" [ref=f6e274] [cursor=pointer]:
+                - strong [ref=f6e276]: SSD1306 OLED (I2C, 4-pin)
+                - generic [ref=f6e277]: Peripheral simulation
+              - button "Add ePaper 1.54\" (200×200, B/W) displays" [ref=f6e279] [cursor=pointer]:
+                - strong [ref=f6e281]: ePaper 1.54" (200×200, B/W)
+                - generic [ref=f6e282]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.13\" (250×122, B/W) displays" [ref=f6e284] [cursor=pointer]:
+                - strong [ref=f6e286]: ePaper 2.13" (250×122, B/W)
+                - generic [ref=f6e287]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.13\" (250×122, B/W/Red) displays" [ref=f6e289] [cursor=pointer]:
+                - strong [ref=f6e291]: ePaper 2.13" (250×122, B/W/Red)
+                - generic [ref=f6e292]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.9\" (296×128, B/W) displays" [ref=f6e294] [cursor=pointer]:
+                - strong [ref=f6e296]: ePaper 2.9" (296×128, B/W)
+                - generic [ref=f6e297]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.9\" (296×128, B/W/Red) displays" [ref=f6e299] [cursor=pointer]:
+                - strong [ref=f6e301]: ePaper 2.9" (296×128, B/W/Red)
+                - generic [ref=f6e302]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 4.2\" (400×300, B/W) displays" [ref=f6e304] [cursor=pointer]:
+                - strong [ref=f6e306]: ePaper 4.2" (400×300, B/W)
+                - generic [ref=f6e307]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 5.65\" (600×448, ACeP 7-colour) displays" [ref=f6e309] [cursor=pointer]:
+                - strong [ref=f6e311]: ePaper 5.65" (600×448, ACeP 7-colour)
+                - generic [ref=f6e312]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 7.5\" (800×480, B/W) displays" [ref=f6e314] [cursor=pointer]:
+                - strong [ref=f6e316]: ePaper 7.5" (800×480, B/W)
+                - generic [ref=f6e317]: 8 verified pins · simulation not integrated
+          - group [ref=f6e319]:
+            - generic "Passives 37" [ref=f6e320] [cursor=pointer]:
+              - text: Passives
+              - generic [ref=f6e321]: "37"
+            - generic [ref=f6e324]:
+              - button "Add Breadboard (full) passive" [ref=f6e325] [cursor=pointer]:
+                - strong [ref=f6e327]: Breadboard (full)
+                - generic [ref=f6e328]: 830 verified pins · simulation not integrated
+              - button "Add Breadboard Mini passive" [ref=f6e330] [cursor=pointer]:
+                - strong [ref=f6e332]: Breadboard Mini
+                - generic [ref=f6e333]: 170 verified pins · simulation not integrated
+              - button "Add Cap. 1 nF passive" [ref=f6e335] [cursor=pointer]:
+                - strong [ref=f6e337]: Cap. 1 nF
+                - generic [ref=f6e338]: Electrical model · DC / transient
+              - button "Add Cap. 1 µF passive" [ref=f6e340] [cursor=pointer]:
+                - strong [ref=f6e342]: Cap. 1 µF
+                - generic [ref=f6e343]: Electrical model · DC / transient
+              - button "Add Cap. 10 nF passive" [ref=f6e345] [cursor=pointer]:
+                - strong [ref=f6e347]: Cap. 10 nF
+                - generic [ref=f6e348]: Electrical model · DC / transient
+              - button "Add Cap. 10 pF passive" [ref=f6e350] [cursor=pointer]:
+                - strong [ref=f6e352]: Cap. 10 pF
+                - generic [ref=f6e353]: Electrical model · DC / transient
+              - button "Add Cap. 100 nF passive" [ref=f6e355] [cursor=pointer]:
+                - strong [ref=f6e357]: Cap. 100 nF
+                - generic [ref=f6e358]: Electrical model · DC / transient
+              - button "Add Cap. 100 pF passive" [ref=f6e360] [cursor=pointer]:
+                - strong [ref=f6e362]: Cap. 100 pF
+                - generic [ref=f6e363]: Electrical model · DC / transient
+              - button "Add Cap. 22 pF passive" [ref=f6e365] [cursor=pointer]:
+                - strong [ref=f6e367]: Cap. 22 pF
+                - generic [ref=f6e368]: Electrical model · DC / transient
+              - button "Add Cap. ceramic (custom) passive" [ref=f6e370] [cursor=pointer]:
+                - strong [ref=f6e372]: Cap. ceramic (custom)
+                - generic [ref=f6e373]: Electrical model · DC / transient
+              - button "Add Electrolytic 1 µF passive" [ref=f6e375] [cursor=pointer]:
+                - strong [ref=f6e377]: Electrolytic 1 µF
+                - generic [ref=f6e378]: Electrical model · DC / transient
+              - button "Add Electrolytic 10 µF passive" [ref=f6e380] [cursor=pointer]:
+                - strong [ref=f6e382]: Electrolytic 10 µF
+                - generic [ref=f6e383]: Electrical model · DC / transient
+              - button "Add Electrolytic 100 µF passive" [ref=f6e385] [cursor=pointer]:
+                - strong [ref=f6e387]: Electrolytic 100 µF
+                - generic [ref=f6e388]: Electrical model · DC / transient
+              - button "Add Electrolytic 1000 µF passive" [ref=f6e390] [cursor=pointer]:
+                - strong [ref=f6e392]: Electrolytic 1000 µF
+                - generic [ref=f6e393]: Electrical model · DC / transient
+              - button "Add Electrolytic 47 µF passive" [ref=f6e395] [cursor=pointer]:
+                - strong [ref=f6e397]: Electrolytic 47 µF
+                - generic [ref=f6e398]: Electrical model · DC / transient
+              - button "Add Electrolytic 470 µF passive" [ref=f6e400] [cursor=pointer]:
+                - strong [ref=f6e402]: Electrolytic 470 µF
+                - generic [ref=f6e403]: Electrical model · DC / transient
+              - button "Add Electrolytic Cap. (custom) passive" [ref=f6e405] [cursor=pointer]:
+                - strong [ref=f6e407]: Electrolytic Cap. (custom)
+                - generic [ref=f6e408]: 2 verified pins · simulation not integrated
+              - button "Add Franzininho passive" [ref=f6e410] [cursor=pointer]:
+                - strong [ref=f6e412]: Franzininho
+                - generic [ref=f6e413]: 11 verified pins · simulation not integrated
+              - button "Add IR Receiver passive" [ref=f6e415] [cursor=pointer]:
+                - strong [ref=f6e417]: IR Receiver
+                - generic [ref=f6e418]: 3 verified pins · simulation not integrated
+              - button "Add IR Remote passive" [ref=f6e420] [cursor=pointer]:
+                - strong [ref=f6e422]: IR Remote
+                - generic [ref=f6e423]: Placement only
+              - button "Add Inductor (custom) passive" [ref=f6e425] [cursor=pointer]:
+                - strong [ref=f6e427]: Inductor (custom)
+                - generic [ref=f6e428]: Electrical model · DC / transient
+              - button "Add Inductor 1 mH passive" [ref=f6e430] [cursor=pointer]:
+                - strong [ref=f6e432]: Inductor 1 mH
+                - generic [ref=f6e433]: Electrical model · DC / transient
+              - button "Add Inductor 10 mH passive" [ref=f6e435] [cursor=pointer]:
+                - strong [ref=f6e437]: Inductor 10 mH
+                - generic [ref=f6e438]: Electrical model · DC / transient
+              - button "Add Inductor 100 µH passive" [ref=f6e440] [cursor=pointer]:
+                - strong [ref=f6e442]: Inductor 100 µH
+                - generic [ref=f6e443]: Electrical model · DC / transient
+              - button "Add Junction passive" [ref=f6e445] [cursor=pointer]:
+                - strong [ref=f6e447]: Junction
+                - generic [ref=f6e448]: 1 verified pins · simulation not integrated
+              - button "Add Resistor (custom) passive" [ref=f6e450] [cursor=pointer]:
+                - strong [ref=f6e452]: Resistor (custom)
+                - generic [ref=f6e453]: Electrical model · DC / transient
+              - button "Add Resistor 1 MΩ passive" [ref=f6e455] [cursor=pointer]:
+                - strong [ref=f6e457]: Resistor 1 MΩ
+                - generic [ref=f6e458]: Electrical model · DC / transient
+              - button "Add Resistor 1 kΩ passive" [ref=f6e460] [cursor=pointer]:
+                - strong [ref=f6e462]: Resistor 1 kΩ
+                - generic [ref=f6e463]: Electrical model · DC / transient
+              - button "Add Resistor 10 kΩ passive" [ref=f6e465] [cursor=pointer]:
+                - strong [ref=f6e467]: Resistor 10 kΩ
+                - generic [ref=f6e468]: Electrical model · DC / transient
+              - button "Add Resistor 100 kΩ passive" [ref=f6e470] [cursor=pointer]:
+                - strong [ref=f6e472]: Resistor 100 kΩ
+                - generic [ref=f6e473]: Electrical model · DC / transient
+              - button "Add Resistor 2.2 kΩ passive" [ref=f6e475] [cursor=pointer]:
+                - strong [ref=f6e477]: Resistor 2.2 kΩ
+                - generic [ref=f6e478]: Electrical model · DC / transient
+              - button "Add Resistor 22 kΩ passive" [ref=f6e480] [cursor=pointer]:
+                - strong [ref=f6e482]: Resistor 22 kΩ
+                - generic [ref=f6e483]: Electrical model · DC / transient
+              - button "Add Resistor 220 Ω passive" [ref=f6e485] [cursor=pointer]:
+                - strong [ref=f6e487]: Resistor 220 Ω
+                - generic [ref=f6e488]: Electrical model · DC / transient
+              - button "Add Resistor 330 Ω passive" [ref=f6e490] [cursor=pointer]:
+                - strong [ref=f6e492]: Resistor 330 Ω
+                - generic [ref=f6e493]: Electrical model · DC / transient
+              - button "Add Resistor 4.7 kΩ passive" [ref=f6e495] [cursor=pointer]:
+                - strong [ref=f6e497]: Resistor 4.7 kΩ
+                - generic [ref=f6e498]: Electrical model · DC / transient
+              - button "Add Resistor 47 kΩ passive" [ref=f6e500] [cursor=pointer]:
+                - strong [ref=f6e502]: Resistor 47 kΩ
+                - generic [ref=f6e503]: Electrical model · DC / transient
+              - button "Add Resistor 470 Ω passive" [ref=f6e505] [cursor=pointer]:
+                - strong [ref=f6e507]: Resistor 470 Ω
+                - generic [ref=f6e508]: Electrical model · DC / transient
+          - group [ref=f6e510]:
+            - generic "Analog 40" [ref=f6e511] [cursor=pointer]:
+              - text: Analog
+              - generic [ref=f6e512]: "40"
+            - generic [ref=f6e515]:
+              - button "Add 1N4007 (1 kV Rectifier) analog" [ref=f6e516] [cursor=pointer]:
+                - strong [ref=f6e518]: 1N4007 (1 kV Rectifier)
+                - generic [ref=f6e519]: 2 verified pins · simulation not integrated
+              - button "Add 1N4148 (Small-Signal Diode) analog" [ref=f6e521] [cursor=pointer]:
+                - strong [ref=f6e523]: 1N4148 (Small-Signal Diode)
+                - generic [ref=f6e524]: 2 verified pins · simulation not integrated
+              - button "Add 1N4733 (5.1 V Zener) analog" [ref=f6e526] [cursor=pointer]:
+                - strong [ref=f6e528]: 1N4733 (5.1 V Zener)
+                - generic [ref=f6e529]: 2 verified pins · simulation not integrated
+              - button "Add 1N5817 (Schottky 20V) analog" [ref=f6e531] [cursor=pointer]:
+                - strong [ref=f6e533]: 1N5817 (Schottky 20V)
+                - generic [ref=f6e534]: 2 verified pins · simulation not integrated
+              - button "Add 1N5819 (Schottky 40V) analog" [ref=f6e536] [cursor=pointer]:
+                - strong [ref=f6e538]: 1N5819 (Schottky 40V)
+                - generic [ref=f6e539]: 2 verified pins · simulation not integrated
+              - button "Add 2N2222 (NPN BJT) analog" [ref=f6e541] [cursor=pointer]:
+                - strong [ref=f6e543]: 2N2222 (NPN BJT)
+                - generic [ref=f6e544]: 3 verified pins · simulation not integrated
+              - button "Add 2N3055 (NPN Power BJT) analog" [ref=f6e546] [cursor=pointer]:
+                - strong [ref=f6e548]: 2N3055 (NPN Power BJT)
+                - generic [ref=f6e549]: 3 verified pins · simulation not integrated
+              - button "Add 2N3906 (PNP BJT) analog" [ref=f6e551] [cursor=pointer]:
+                - strong [ref=f6e553]: 2N3906 (PNP BJT)
+                - generic [ref=f6e554]: 3 verified pins · simulation not integrated
+              - button "Add 2N7000 (N-MOSFET) analog" [ref=f6e556] [cursor=pointer]:
+                - strong [ref=f6e558]: 2N7000 (N-MOSFET)
+                - generic [ref=f6e559]: 3 verified pins · simulation not integrated
+              - button "Add 2S LiPo Battery (7.4V) analog" [ref=f6e561] [cursor=pointer]:
+                - strong [ref=f6e563]: 2S LiPo Battery (7.4V)
+                - generic [ref=f6e564]: 2 verified pins · simulation not integrated
+              - button "Add 4N25 (Optocoupler) analog" [ref=f6e566] [cursor=pointer]:
+                - strong [ref=f6e568]: 4N25 (Optocoupler)
+                - generic [ref=f6e569]: 4 verified pins · simulation not integrated
+              - button "Add 5V Buck Converter (Step-Down) analog" [ref=f6e571] [cursor=pointer]:
+                - strong [ref=f6e573]: 5V Buck Converter (Step-Down)
+                - generic [ref=f6e574]: 3 verified pins · simulation not integrated
+              - button "Add 7805 (+5V Linear Regulator) analog" [ref=f6e576] [cursor=pointer]:
+                - strong [ref=f6e578]: 7805 (+5V Linear Regulator)
+                - generic [ref=f6e579]: 3 verified pins · simulation not integrated
+              - button "Add 7812 (+12V Linear Regulator) analog" [ref=f6e581] [cursor=pointer]:
+                - strong [ref=f6e583]: 7812 (+12V Linear Regulator)
+                - generic [ref=f6e584]: 3 verified pins · simulation not integrated
+              - button "Add 7905 (−5V Linear Regulator) analog" [ref=f6e586] [cursor=pointer]:
+                - strong [ref=f6e588]: 7905 (−5V Linear Regulator)
+                - generic [ref=f6e589]: 3 verified pins · simulation not integrated
+              - button "Add 9V Battery analog" [ref=f6e591] [cursor=pointer]:
+                - strong [ref=f6e593]: 9V Battery
+                - generic [ref=f6e594]: 2 verified pins · simulation not integrated
+              - button "Add AA Battery (1.5V) analog" [ref=f6e596] [cursor=pointer]:
+                - strong [ref=f6e598]: AA Battery (1.5V)
+                - generic [ref=f6e599]: 2 verified pins · simulation not integrated
+              - button "Add AC Voltage Source analog" [ref=f6e601] [cursor=pointer]:
+                - strong [ref=f6e603]: AC Voltage Source
+                - generic [ref=f6e604]: Electrical model · DC / transient
+              - button "Add BC547 (NPN BJT) analog" [ref=f6e606] [cursor=pointer]:
+                - strong [ref=f6e608]: BC547 (NPN BJT)
+                - generic [ref=f6e609]: 3 verified pins · simulation not integrated
+              - button "Add BC557 (PNP BJT) analog" [ref=f6e611] [cursor=pointer]:
+                - strong [ref=f6e613]: BC557 (PNP BJT)
+                - generic [ref=f6e614]: 3 verified pins · simulation not integrated
+              - button "Add Coin Cell (CR2032, 3V) analog" [ref=f6e616] [cursor=pointer]:
+                - strong [ref=f6e618]: Coin Cell (CR2032, 3V)
+                - generic [ref=f6e619]: 2 verified pins · simulation not integrated
+              - button "Add DC Current Source analog" [ref=f6e621] [cursor=pointer]:
+                - strong [ref=f6e623]: DC Current Source
+                - generic [ref=f6e624]: Electrical model · DC / transient
+              - button "Add DC Voltage Source analog" [ref=f6e626] [cursor=pointer]:
+                - strong [ref=f6e628]: DC Voltage Source
+                - generic [ref=f6e629]: Electrical model · DC / transient
+              - button "Add Diode (generic) analog" [ref=f6e631] [cursor=pointer]:
+                - strong [ref=f6e633]: Diode (generic)
+                - generic [ref=f6e634]: 2 verified pins · simulation not integrated
+              - button "Add FQP27P06 (P-MOSFET) analog" [ref=f6e636] [cursor=pointer]:
+                - strong [ref=f6e638]: FQP27P06 (P-MOSFET)
+                - generic [ref=f6e639]: 3 verified pins · simulation not integrated
+              - button "Add IRF540 (N-MOSFET Power) analog" [ref=f6e641] [cursor=pointer]:
+                - strong [ref=f6e643]: IRF540 (N-MOSFET Power)
+                - generic [ref=f6e644]: 3 verified pins · simulation not integrated
+              - button "Add IRF9540 (P-MOSFET) analog" [ref=f6e646] [cursor=pointer]:
+                - strong [ref=f6e648]: IRF9540 (P-MOSFET)
+                - generic [ref=f6e649]: 3 verified pins · simulation not integrated
+              - button "Add Ideal Op-Amp analog" [ref=f6e651] [cursor=pointer]:
+                - strong [ref=f6e653]: Ideal Op-Amp
+                - generic [ref=f6e654]: 3 verified pins · simulation not integrated
+              - button "Add LM317 (Adjustable Linear Regulator) analog" [ref=f6e656] [cursor=pointer]:
+                - strong [ref=f6e658]: LM317 (Adjustable Linear Regulator)
+                - generic [ref=f6e659]: 3 verified pins · simulation not integrated
+              - button "Add LM324 (Quad Op-Amp) analog" [ref=f6e661] [cursor=pointer]:
+                - strong [ref=f6e663]: LM324 (Quad Op-Amp)
+                - generic [ref=f6e664]: 3 verified pins · simulation not integrated
+              - button "Add LM358 (Dual Op-Amp) analog" [ref=f6e666] [cursor=pointer]:
+                - strong [ref=f6e668]: LM358 (Dual Op-Amp)
+                - generic [ref=f6e669]: 3 verified pins · simulation not integrated
+              - button "Add LM741 (Op-Amp) analog" [ref=f6e671] [cursor=pointer]:
+                - strong [ref=f6e673]: LM741 (Op-Amp)
+                - generic [ref=f6e674]: 3 verified pins · simulation not integrated
+              - button "Add PC817 (Optocoupler) analog" [ref=f6e676] [cursor=pointer]:
+                - strong [ref=f6e678]: PC817 (Optocoupler)
+                - generic [ref=f6e679]: 4 verified pins · simulation not integrated
+              - button "Add Piecewise Linear Voltage Source analog" [ref=f6e681] [cursor=pointer]:
+                - strong [ref=f6e683]: Piecewise Linear Voltage Source
+                - generic [ref=f6e684]: Electrical model · DC / transient
+              - button "Add Pulse Voltage Source analog" [ref=f6e686] [cursor=pointer]:
+                - strong [ref=f6e688]: Pulse Voltage Source
+                - generic [ref=f6e689]: Electrical model · DC / transient
+              - button "Add Regulated Power Supply analog" [ref=f6e691] [cursor=pointer]:
+                - strong [ref=f6e693]: Regulated Power Supply
+                - generic [ref=f6e694]: 2 verified pins · simulation not integrated
+              - button "Add SPICE Ground analog" [ref=f6e696] [cursor=pointer]:
+                - strong [ref=f6e698]: SPICE Ground
+                - generic [ref=f6e699]: Electrical model · DC / transient
+              - button "Add Signal Generator analog" [ref=f6e701] [cursor=pointer]:
+                - strong [ref=f6e703]: Signal Generator
+                - generic [ref=f6e704]: 2 verified pins · simulation not integrated
+              - button "Add Sine Voltage Source analog" [ref=f6e706] [cursor=pointer]:
+                - strong [ref=f6e708]: Sine Voltage Source
+                - generic [ref=f6e709]: Electrical model · DC / transient
+              - button "Add TL072 (JFET Op-Amp) analog" [ref=f6e711] [cursor=pointer]:
+                - strong [ref=f6e713]: TL072 (JFET Op-Amp)
+                - generic [ref=f6e714]: 3 verified pins · simulation not integrated
+          - group [ref=f6e716]:
+            - generic "Motors 6" [ref=f6e717] [cursor=pointer]:
+              - text: Motors
+              - generic [ref=f6e718]: "6"
+            - generic [ref=f6e721]:
+              - button "Add A2212 1000KV Brushless Motor motors" [ref=f6e722] [cursor=pointer]:
+                - strong [ref=f6e724]: A2212 1000KV Brushless Motor
+                - generic [ref=f6e725]: 3 verified pins · simulation not integrated
+              - button "Add A4988 Stepper Driver motors" [ref=f6e727] [cursor=pointer]:
+                - strong [ref=f6e729]: A4988 Stepper Driver
+                - generic [ref=f6e730]: 16 verified pins · simulation not integrated
+              - button "Add Biaxial Stepper motors" [ref=f6e732] [cursor=pointer]:
+                - strong [ref=f6e734]: Biaxial Stepper
+                - generic [ref=f6e735]: 8 verified pins · simulation not integrated
+              - button "Add Brushed DC Geared Motor (TT) motors" [ref=f6e737] [cursor=pointer]:
+                - strong [ref=f6e739]: Brushed DC Geared Motor (TT)
+                - generic [ref=f6e740]: 2 verified pins · simulation not integrated
+              - button "Add Servo motors" [ref=f6e742] [cursor=pointer]:
+                - strong [ref=f6e744]: Servo
+                - generic [ref=f6e745]: Peripheral simulation
+              - button "Add Stepper Motor motors" [ref=f6e747] [cursor=pointer]:
+                - strong [ref=f6e749]: Stepper Motor
+                - generic [ref=f6e750]: 4 verified pins · simulation not integrated
+          - group [ref=f6e752]:
+            - generic "Logic 25" [ref=f6e753] [cursor=pointer]:
+              - text: Logic
+              - generic [ref=f6e754]: "25"
+            - generic [ref=f6e757]:
+              - button "Add 74HC00 (Quad 2-input NAND) logic" [ref=f6e758] [cursor=pointer]:
+                - strong [ref=f6e760]: 74HC00 (Quad 2-input NAND)
+                - generic [ref=f6e761]: 14 verified pins · simulation not integrated
+              - button "Add 74HC02 (Quad 2-input NOR) logic" [ref=f6e763] [cursor=pointer]:
+                - strong [ref=f6e765]: 74HC02 (Quad 2-input NOR)
+                - generic [ref=f6e766]: 14 verified pins · simulation not integrated
+              - button "Add 74HC04 (Hex Inverter) logic" [ref=f6e768] [cursor=pointer]:
+                - strong [ref=f6e770]: 74HC04 (Hex Inverter)
+                - generic [ref=f6e771]: 14 verified pins · simulation not integrated
+              - button "Add 74HC08 (Quad 2-input AND) logic" [ref=f6e773] [cursor=pointer]:
+                - strong [ref=f6e775]: 74HC08 (Quad 2-input AND)
+                - generic [ref=f6e776]: 14 verified pins · simulation not integrated
+              - button "Add 74HC14 (Hex Schmitt Inverter) logic" [ref=f6e778] [cursor=pointer]:
+                - strong [ref=f6e780]: 74HC14 (Hex Schmitt Inverter)
+                - generic [ref=f6e781]: 14 verified pins · simulation not integrated
+              - button "Add 74HC32 (Quad 2-input OR) logic" [ref=f6e783] [cursor=pointer]:
+                - strong [ref=f6e785]: 74HC32 (Quad 2-input OR)
+                - generic [ref=f6e786]: 14 verified pins · simulation not integrated
+              - button "Add 74HC86 (Quad 2-input XOR) logic" [ref=f6e788] [cursor=pointer]:
+                - strong [ref=f6e790]: 74HC86 (Quad 2-input XOR)
+                - generic [ref=f6e791]: 14 verified pins · simulation not integrated
+              - button "Add AND Gate logic" [ref=f6e793] [cursor=pointer]:
+                - strong [ref=f6e795]: AND Gate
+                - generic [ref=f6e796]: 3 verified pins · simulation not integrated
+              - button "Add AND Gate (3-input) logic" [ref=f6e798] [cursor=pointer]:
+                - strong [ref=f6e800]: AND Gate (3-input)
+                - generic [ref=f6e801]: 4 verified pins · simulation not integrated
+              - button "Add AND Gate (4-input) logic" [ref=f6e803] [cursor=pointer]:
+                - strong [ref=f6e805]: AND Gate (4-input)
+                - generic [ref=f6e806]: 5 verified pins · simulation not integrated
+              - button "Add D Flip-Flop logic" [ref=f6e808] [cursor=pointer]:
+                - strong [ref=f6e810]: D Flip-Flop
+                - generic [ref=f6e811]: 4 verified pins · simulation not integrated
+              - button "Add JK Flip-Flop logic" [ref=f6e813] [cursor=pointer]:
+                - strong [ref=f6e815]: JK Flip-Flop
+                - generic [ref=f6e816]: 5 verified pins · simulation not integrated
+              - button "Add NAND Gate logic" [ref=f6e818] [cursor=pointer]:
+                - strong [ref=f6e820]: NAND Gate
+                - generic [ref=f6e821]: 3 verified pins · simulation not integrated
+              - button "Add NAND Gate (3-input) logic" [ref=f6e823] [cursor=pointer]:
+                - strong [ref=f6e825]: NAND Gate (3-input)
+                - generic [ref=f6e826]: 4 verified pins · simulation not integrated
+              - button "Add NAND Gate (4-input) logic" [ref=f6e828] [cursor=pointer]:
+                - strong [ref=f6e830]: NAND Gate (4-input)
+                - generic [ref=f6e831]: 5 verified pins · simulation not integrated
+              - button "Add NOR Gate logic" [ref=f6e833] [cursor=pointer]:
+                - strong [ref=f6e835]: NOR Gate
+                - generic [ref=f6e836]: 3 verified pins · simulation not integrated
+              - button "Add NOR Gate (3-input) logic" [ref=f6e838] [cursor=pointer]:
+                - strong [ref=f6e840]: NOR Gate (3-input)
+                - generic [ref=f6e841]: 4 verified pins · simulation not integrated
+              - button "Add NOR Gate (4-input) logic" [ref=f6e843] [cursor=pointer]:
+                - strong [ref=f6e845]: NOR Gate (4-input)
+                - generic [ref=f6e846]: 5 verified pins · simulation not integrated
+              - button "Add NOT Gate (Inverter) logic" [ref=f6e848] [cursor=pointer]:
+                - strong [ref=f6e850]: NOT Gate (Inverter)
+                - generic [ref=f6e851]: 2 verified pins · simulation not integrated
+              - button "Add OR Gate logic" [ref=f6e853] [cursor=pointer]:
+                - strong [ref=f6e855]: OR Gate
+                - generic [ref=f6e856]: 3 verified pins · simulation not integrated
+              - button "Add OR Gate (3-input) logic" [ref=f6e858] [cursor=pointer]:
+                - strong [ref=f6e860]: OR Gate (3-input)
+                - generic [ref=f6e861]: 4 verified pins · simulation not integrated
+              - button "Add OR Gate (4-input) logic" [ref=f6e863] [cursor=pointer]:
+                - strong [ref=f6e865]: OR Gate (4-input)
+                - generic [ref=f6e866]: 5 verified pins · simulation not integrated
+              - button "Add T Flip-Flop logic" [ref=f6e868] [cursor=pointer]:
+                - strong [ref=f6e870]: T Flip-Flop
+                - generic [ref=f6e871]: 4 verified pins · simulation not integrated
+              - button "Add XNOR Gate logic" [ref=f6e873] [cursor=pointer]:
+                - strong [ref=f6e875]: XNOR Gate
+                - generic [ref=f6e876]: 3 verified pins · simulation not integrated
+              - button "Add XOR Gate logic" [ref=f6e878] [cursor=pointer]:
+                - strong [ref=f6e880]: XOR Gate
+                - generic [ref=f6e881]: 3 verified pins · simulation not integrated
+          - group [ref=f6e883]:
+            - generic "Other components 19" [ref=f6e884] [cursor=pointer]:
+              - text: Other components
+              - generic [ref=f6e885]: "19"
+            - generic [ref=f6e888]:
+              - button "Add 7 Segment other" [ref=f6e889] [cursor=pointer]:
+                - strong [ref=f6e891]: 7 Segment
+                - generic [ref=f6e892]: 10 verified pins · simulation not integrated
+              - button "Add Analog Joystick other" [ref=f6e894] [cursor=pointer]:
+                - strong [ref=f6e896]: Analog Joystick
+                - generic [ref=f6e897]: Peripheral simulation
+              - button "Add Big Sound Sensor other" [ref=f6e899] [cursor=pointer]:
+                - strong [ref=f6e901]: Big Sound Sensor
+                - generic [ref=f6e902]: Peripheral simulation
+              - button "Add DS1307 other" [ref=f6e904] [cursor=pointer]:
+                - strong [ref=f6e906]: DS1307
+                - generic [ref=f6e907]: Peripheral simulation
+              - button "Add DS3231 RTC other" [ref=f6e909] [cursor=pointer]:
+                - strong [ref=f6e911]: DS3231 RTC
+                - generic [ref=f6e912]: Peripheral simulation
+              - button "Add Flame Sensor other" [ref=f6e914] [cursor=pointer]:
+                - strong [ref=f6e916]: Flame Sensor
+                - generic [ref=f6e917]: Peripheral simulation
+              - button "Add Gas Sensor other" [ref=f6e919] [cursor=pointer]:
+                - strong [ref=f6e921]: Gas Sensor
+                - generic [ref=f6e922]: Peripheral simulation
+              - button "Add HX711 other" [ref=f6e924] [cursor=pointer]:
+                - strong [ref=f6e926]: HX711
+                - generic [ref=f6e927]: 4 verified pins · simulation not integrated
+              - button "Add KS2E-M-DC5 other" [ref=f6e929] [cursor=pointer]:
+                - strong [ref=f6e931]: KS2E-M-DC5
+                - generic [ref=f6e932]: 8 verified pins · simulation not integrated
+              - button "Add LED Ring other" [ref=f6e934] [cursor=pointer]:
+                - strong [ref=f6e936]: LED Ring
+                - generic [ref=f6e937]: Peripheral simulation
+              - button "Add Nano RP2040 Connect other" [ref=f6e939] [cursor=pointer]:
+                - strong [ref=f6e941]: Nano RP2040 Connect
+                - generic [ref=f6e942]: 30 verified pins · simulation not integrated
+              - button "Add NeoPixel Matrix other" [ref=f6e944] [cursor=pointer]:
+                - strong [ref=f6e946]: NeoPixel Matrix
+                - generic [ref=f6e947]: Peripheral simulation
+              - button "Add Pushbutton 6mm other" [ref=f6e949] [cursor=pointer]:
+                - strong [ref=f6e951]: Pushbutton 6mm
+                - generic [ref=f6e952]: 4 verified pins · simulation not integrated
+              - button "Add Rotary Dialer other" [ref=f6e954] [cursor=pointer]:
+                - strong [ref=f6e956]: Rotary Dialer
+                - generic [ref=f6e957]: 3 verified pins · simulation not integrated
+              - button "Add Slide Potentiometer other" [ref=f6e959] [cursor=pointer]:
+                - strong [ref=f6e961]: Slide Potentiometer
+                - generic [ref=f6e962]: Peripheral simulation
+              - button "Add Small Sound Sensor other" [ref=f6e964] [cursor=pointer]:
+                - strong [ref=f6e966]: Small Sound Sensor
+                - generic [ref=f6e967]: Peripheral simulation
+              - button "Add Tilt Switch other" [ref=f6e969] [cursor=pointer]:
+                - strong [ref=f6e971]: Tilt Switch
+                - generic [ref=f6e972]: 3 verified pins · simulation not integrated
+              - button "Add microSD Card other" [ref=f6e974] [cursor=pointer]:
+                - strong [ref=f6e976]: microSD Card
+                - generic [ref=f6e977]: 7 verified pins · simulation not integrated
+              - button "Add nRF24L01+ 2.4GHz RF Transceiver other" [ref=f6e979] [cursor=pointer]:
+                - strong [ref=f6e981]: nRF24L01+ 2.4GHz RF Transceiver
+                - generic [ref=f6e982]: 8 verified pins · simulation not integrated
+        - generic [ref=f6e984]: In this circuit
+        - generic [ref=f6e985]:
+          - button "board arduino-uno" [ref=f6e986] [cursor=pointer]:
+            - generic [ref=f6e990]:
+              - text: board
+              - generic [ref=f6e991]: arduino-uno
+          - button "oled ssd1306-i2c-4pin" [ref=f6e992] [cursor=pointer]:
+            - generic [ref=f6e996]:
+              - text: oled
+              - generic [ref=f6e997]: ssd1306-i2c-4pin
+          - button "joystick analog-joystick" [ref=f6e998] [cursor=pointer]:
+            - generic [ref=f6e1002]:
+              - text: joystick
+              - generic [ref=f6e1003]: analog-joystick
+        - generic [ref=f6e1004]:
+          - generic [ref=f6e1005]:
+            - text: Connections
+            - generic [ref=f6e1006]: "9"
+          - combobox "Wire from pin" [ref=f6e1007]:
+            - option "From pin…" [selected]
+            - option "board · 0"
+            - option "board · 1"
+            - option "board · 2"
+            - option "board · 3"
+            - option "board · 4"
+            - option "board · 5"
+            - option "board · 6"
+            - option "board · 7"
+            - option "board · 8"
+            - option "board · 9"
+            - option "board · 10"
+            - option "board · 11"
+            - option "board · 12"
+            - option "board · 13"
+            - option "board · A0"
+            - option "board · A1"
+            - option "board · A2"
+            - option "board · A3"
+            - option "board · A4"
+            - option "board · A5"
+            - option "board · GND.1"
+            - option "board · GND.2"
+            - option "board · GND.3"
+            - option "board · 5V"
+            - option "board · 3.3V"
+            - option "board · VIN"
+            - option "board · AREF"
+            - option "board · RESET"
+            - option "board · IOREF"
+            - option "board · A4.2"
+            - option "board · A5.2"
+            - option "oled · GND"
+            - option "oled · VCC"
+            - option "oled · SCL"
+            - option "oled · SDA"
+            - option "joystick · VCC"
+            - option "joystick · VERT"
+            - option "joystick · HORZ"
+            - option "joystick · SEL"
+            - option "joystick · GND"
+          - combobox "Wire to pin" [ref=f6e1008]:
+            - option "To pin…" [selected]
+            - option "board · 0"
+            - option "board · 1"
+            - option "board · 2"
+            - option "board · 3"
+            - option "board · 4"
+            - option "board · 5"
+            - option "board · 6"
+            - option "board · 7"
+            - option "board · 8"
+            - option "board · 9"
+            - option "board · 10"
+            - option "board · 11"
+            - option "board · 12"
+            - option "board · 13"
+            - option "board · A0"
+            - option "board · A1"
+            - option "board · A2"
+            - option "board · A3"
+            - option "board · A4"
+            - option "board · A5"
+            - option "board · GND.1"
+            - option "board · GND.2"
+            - option "board · GND.3"
+            - option "board · 5V"
+            - option "board · 3.3V"
+            - option "board · VIN"
+            - option "board · AREF"
+            - option "board · RESET"
+            - option "board · IOREF"
+            - option "board · A4.2"
+            - option "board · A5.2"
+            - option "oled · GND"
+            - option "oled · VCC"
+            - option "oled · SCL"
+            - option "oled · SDA"
+            - option "joystick · VCC"
+            - option "joystick · VERT"
+            - option "joystick · HORZ"
+            - option "joystick · SEL"
+            - option "joystick · GND"
+          - generic [ref=f6e1009]:
+            - textbox "Wire color" [ref=f6e1010]: "#a3e635"
+            - button "Connect" [disabled] [ref=f6e1011]
+          - generic [ref=f6e1013]:
+            - generic [ref=f6e1015]:
+              - text: oled.GND
+              - generic [ref=f6e1016]: → board.GND.1
+            - button "Delete wire 6593427eb1f349b6a9cdffa1fe85e61a" [ref=f6e1017] [cursor=pointer]
+          - generic [ref=f6e1021]:
+            - generic [ref=f6e1023]:
+              - text: oled.VCC
+              - generic [ref=f6e1024]: → board.5V
+            - button "Delete wire 96fd2d5991504901a3e77e1024a803ec" [ref=f6e1025] [cursor=pointer]
+          - generic [ref=f6e1029]:
+            - generic [ref=f6e1031]:
+              - text: oled.SCL
+              - generic [ref=f6e1032]: → board.A5
+            - button "Delete wire a7f2c166c85d4899b0e86cf4414d550b" [ref=f6e1033] [cursor=pointer]
+          - generic [ref=f6e1037]:
+            - generic [ref=f6e1039]:
+              - text: oled.SDA
+              - generic [ref=f6e1040]: → board.A4
+            - button "Delete wire 1d6dc9e8ce79415884cc54380c1da318" [ref=f6e1041] [cursor=pointer]
+          - generic [ref=f6e1045]:
+            - generic [ref=f6e1047]:
+              - text: joystick.GND
+              - generic [ref=f6e1048]: → board.GND.1
+            - button "Delete wire 5f682f02b3ff4b6687bd31e8c8ab1511" [ref=f6e1049] [cursor=pointer]
+          - generic [ref=f6e1053]:
+            - generic [ref=f6e1055]:
+              - text: joystick.VCC
+              - generic [ref=f6e1056]: → board.5V
+            - button "Delete wire 538f177e130c4ec2b68c4847bdb552f5" [ref=f6e1057] [cursor=pointer]
+          - generic [ref=f6e1061]:
+            - generic [ref=f6e1063]:
+              - text: joystick.VERT
+              - generic [ref=f6e1064]: → board.A0
+            - button "Delete wire 5a7b5b3809a64dfa9c16a7b88264ed84" [ref=f6e1065] [cursor=pointer]
+          - generic [ref=f6e1069]:
+            - generic [ref=f6e1071]:
+              - text: joystick.HORZ
+              - generic [ref=f6e1072]: → board.A1
+            - button "Delete wire 45bfa088efdf4fb89fc7aedd08e73706" [ref=f6e1073] [cursor=pointer]
+          - generic [ref=f6e1077]:
+            - generic [ref=f6e1079]:
+              - text: joystick.SEL
+              - generic [ref=f6e1080]: → board.2
+            - button "Delete wire 7e7880bc2be34ac9b8afffffe82baaac" [ref=f6e1081] [cursor=pointer]
+      - generic [ref=f6e1086]:
+        - generic [ref=f6e1087]:
+          - code [ref=f6e1090]: 3f06ad9ae2ec4fe28de077f7169acf03
+          - generic [ref=f6e1091]: wireup-files
+          - button "Refresh files" [ref=f6e1092] [cursor=pointer]
+        - navigation "Project files" [ref=f6e1098]:
+          - button "sketch.ino" [ref=f6e1099] [cursor=pointer]
+    - separator "Resize catalog height" [ref=f6e1103]
+    - generic [ref=f6e1104]:
+      - navigation "Hardware actions" [ref=f6e1105]:
+        - tablist "Design view" [ref=f6e1106]:
+          - tab "Circuit" [selected] [ref=f6e1107] [cursor=pointer]
+          - tab "Schematic" [ref=f6e1114] [cursor=pointer]
+          - tab "3D Bench" [ref=f6e1117] [cursor=pointer]
+          - tab "Prototype" [ref=f6e1121] [cursor=pointer]
+        - generic [ref=f6e1124]:
+          - button "Sketch" [ref=f6e1125] [cursor=pointer]
+          - button "Oscilloscope" [ref=f6e1131] [cursor=pointer]
+          - button "Save" [ref=f6e1137] [cursor=pointer]
+          - button "Undo last change" [ref=f6e1143] [cursor=pointer]
+          - button "Compile" [ref=f6e1147] [cursor=pointer]
+          - button "Run" [ref=f6e1151] [cursor=pointer]
+      - generic [ref=f6e1154]:
+        - generic [ref=f6e1155]:
+          - generic "Circuit canvas" [ref=f6e1156]:
+            - generic [ref=f6e1158]:
+              - img "Circuit wires":
+                - button "Inspect wire oled.GND to board.GND.1" [ref=f6e1159] [cursor=pointer]
+                - button "Inspect wire oled.VCC to board.5V" [ref=f6e1160] [cursor=pointer]
+                - button "Inspect wire oled.SCL to board.A5" [ref=f6e1161] [cursor=pointer]
+                - button "Inspect wire oled.SDA to board.A4" [ref=f6e1162] [cursor=pointer]
+                - button "Inspect wire joystick.GND to board.GND.1" [ref=f6e1163] [cursor=pointer]
+                - button "Inspect wire joystick.VCC to board.5V" [ref=f6e1164] [cursor=pointer]
+                - button "Inspect wire joystick.VERT to board.A0" [ref=f6e1165] [cursor=pointer]
+                - button "Inspect wire joystick.HORZ to board.A1" [ref=f6e1166] [cursor=pointer]
+                - button "Inspect wire joystick.SEL to board.2" [ref=f6e1167] [cursor=pointer]
+              - generic [ref=f6e1168]:
+                - button "Select board" [ref=f6e1169]: board
+                - img [ref=f6e1172]:
+                  - generic [ref=f6e1222]: "false"
+                  - generic [ref=f6e1224]: "ON"
+                  - generic [ref=f6e1225]: "false"
+                  - generic [ref=f6e1227]: "false"
+                  - generic [ref=f6e1229]: "false"
+                  - generic [ref=f6e1231]: L TX RX
+                  - generic [ref=f6e1233]: DIGITAL (PWM ~)
+                  - generic [ref=f6e1234]: AREF GND 13 12 ~11 ~10 ~9 8 7 ~6 ~5 4 ~3 2 TX→1 RX←0
+                  - generic [ref=f6e1237]: POWER ANALOG IN
+                  - generic [ref=f6e1238]: IOREF RESET 3.3V 5V GND GND Vin A0 A1 A2 A3 A4 A5
+                  - generic [ref=f6e1241]: ARDUINO
+                  - generic [ref=f6e1243]: UNO
+                - button "Connect board pin A5.2" [ref=f6e1244] [cursor=pointer]
+                - button "Connect board pin A4.2" [ref=f6e1245] [cursor=pointer]
+                - button "Connect board pin AREF" [ref=f6e1246] [cursor=pointer]
+                - button "Connect board pin GND.1" [ref=f6e1247] [cursor=pointer]
+                - button "Connect board pin 13" [ref=f6e1248] [cursor=pointer]
+                - button "Connect board pin 12" [ref=f6e1249] [cursor=pointer]
+                - button "Connect board pin 11" [ref=f6e1250] [cursor=pointer]
+                - button "Connect board pin 10" [ref=f6e1251] [cursor=pointer]
+                - button "Connect board pin 9" [ref=f6e1252] [cursor=pointer]
+                - button "Connect board pin 8" [ref=f6e1253] [cursor=pointer]
+                - button "Connect board pin 7" [ref=f6e1254] [cursor=pointer]
+                - button "Connect board pin 6" [ref=f6e1255] [cursor=pointer]
+                - button "Connect board pin 5" [ref=f6e1256] [cursor=pointer]
+                - button "Connect board pin 4" [ref=f6e1257] [cursor=pointer]
+                - button "Connect board pin 3" [ref=f6e1258] [cursor=pointer]
+                - button "Connect board pin 2" [ref=f6e1259] [cursor=pointer]
+                - button "Connect board pin 1" [ref=f6e1260] [cursor=pointer]
+                - button "Connect board pin 0" [ref=f6e1261] [cursor=pointer]
+                - button "Connect board pin IOREF" [ref=f6e1262] [cursor=pointer]
+                - button "Connect board pin RESET" [ref=f6e1263] [cursor=pointer]
+                - button "Connect board pin 3.3V" [ref=f6e1264] [cursor=pointer]
+                - button "Connect board pin 5V" [ref=f6e1265] [cursor=pointer]
+                - button "Connect board pin GND.2" [ref=f6e1266] [cursor=pointer]
+                - button "Connect board pin GND.3" [ref=f6e1267] [cursor=pointer]
+                - button "Connect board pin VIN" [ref=f6e1268] [cursor=pointer]
+                - button "Connect board pin A0" [ref=f6e1269] [cursor=pointer]
+                - button "Connect board pin A1" [ref=f6e1270] [cursor=pointer]
+                - button "Connect board pin A2" [ref=f6e1271] [cursor=pointer]
+                - button "Connect board pin A3" [ref=f6e1272] [cursor=pointer]
+                - button "Connect board pin A4" [ref=f6e1273] [cursor=pointer]
+                - button "Connect board pin A5" [ref=f6e1274] [cursor=pointer]
+              - generic [ref=f6e1275]:
+                - button "Select oled" [ref=f6e1276]: oled
+                - img [ref=f6e1279]:
+                  - generic [ref=f6e1291]:
+                    - generic [ref=f6e1292]: GND
+                    - generic [ref=f6e1293]: VCC
+                    - generic [ref=f6e1294]: SCL
+                    - generic [ref=f6e1295]: SDA
+                - button "Connect oled pin GND" [ref=f6e1301] [cursor=pointer]
+                - button "Connect oled pin VCC" [ref=f6e1302] [cursor=pointer]
+                - button "Connect oled pin SCL" [ref=f6e1303] [cursor=pointer]
+                - button "Connect oled pin SDA" [ref=f6e1304] [cursor=pointer]
+              - generic [ref=f6e1305]:
+                - button "Select joystick" [ref=f6e1306]: joystick
+                - button "Live controls for joystick"
+                - img [ref=f6e1309]:
+                  - generic [ref=f6e1311]:
+                    - generic [ref=f6e1312]: Analog Joystick
+                    - generic [ref=f6e1313]: VCC VERT HORZ SEL GND
+                  - generic [ref=f6e1320] [cursor=pointer]
+                - button "Connect joystick pin VCC" [ref=f6e1331] [cursor=pointer]
+                - button "Connect joystick pin VERT" [ref=f6e1332] [cursor=pointer]
+                - button "Connect joystick pin HORZ" [ref=f6e1333] [cursor=pointer]
+                - button "Connect joystick pin SEL" [ref=f6e1334] [cursor=pointer]
+                - button "Connect joystick pin GND" [ref=f6e1335] [cursor=pointer]
+          - generic [ref=f6e1336]:
+            - text: Drag parts to move · Drag background to pan · Ctrl+Wheel to zoom · Click pins to wire
+            - generic [ref=f6e1339]: arduino-uno
+        - generic "Canvas controls" [ref=f6e1340]:
+          - button "Pan canvas" [ref=f6e1341] [cursor=pointer]
+          - button "Snap to grid" [pressed] [ref=f6e1347] [cursor=pointer]
+          - button "Zoom out" [ref=f6e1351] [cursor=pointer]
+          - button "Reset zoom" [ref=f6e1353] [cursor=pointer]: 100%
+          - button "Zoom in" [ref=f6e1354] [cursor=pointer]
+          - button "Fit circuit" [ref=f6e1357] [cursor=pointer]
+          - button "Reset canvas view" [ref=f6e1363] [cursor=pointer]
+          - button "Inputs (1)" [ref=f6e1370] [cursor=pointer]
+          - button "Sim mode" [ref=f6e1373] [cursor=pointer]
+          - generic [ref=f6e1377]: ○ Stopped
+      - generic [ref=f6e1378]:
+        - separator "Resize console height" [ref=f6e1736]
+        - navigation "Output panels" [ref=f6e1379]:
+          - button "Compiler" [ref=f6e1380] [cursor=pointer]
+          - button "Serial monitor" [ref=f6e1383] [cursor=pointer]
+          - button "Serial plotter" [ref=f6e1386] [cursor=pointer]
+          - button "Results" [ref=f6e1389] [cursor=pointer]
+          - button "Tools" [ref=f6e1392] [cursor=pointer]
+          - button "Terminal" [ref=f6e1396] [cursor=pointer]
+          - button "Agent" [expanded] [active] [ref=f6e1399] [cursor=pointer]
+          - generic [ref=f6e1403]: simulation ready
+          - button "Collapse console" [expanded] [ref=f6e1737] [cursor=pointer]
+        - generic [ref=f6e1738]:
+          - generic "Agent conversation" [ref=f6e1739]:
+            - paragraph [ref=f6e1740]: Ask the agent about this project. WireUp tools are connected automatically.
+          - generic [ref=f6e1741]:
+            - textbox "Agent message" [ref=f6e1742]:
+              - /placeholder: Ask the agent…
+            - button "Send to agent" [disabled] [ref=f6e1743]: Send
+    - complementary [ref=f6e1407]:
+      - generic [ref=f6e1408]:
+        - tablist "Right panel view" [ref=f6e1409]:
+          - tab "File viewer" [selected] [ref=f6e1410] [cursor=pointer]
+          - tab "Android sim" [ref=f6e1411] [cursor=pointer]
+        - button "Close file viewer" [ref=f6e1412] [cursor=pointer]
+      - generic [ref=f6e1417]:
+        - generic "sketch.ino" [ref=f6e1418]:
+          - generic [ref=f6e1420]: COMPILE SOURCE
+          - generic [ref=f6e1421]: SAVED
+          - generic "Editable — press Ctrl+S to save" [ref=f6e1422]: CPP
+        - generic [ref=f6e1423]:
+          - generic [aria-hidden] [ref=f6e1424]:
+            - generic [ref=f6e1425]: "1"
+            - generic [ref=f6e1426]: "2"
+            - generic [ref=f6e1427]: "3"
+            - generic [ref=f6e1428]: "4"
+            - generic [ref=f6e1429]: "5"
+            - generic [ref=f6e1430]: "6"
+            - generic [ref=f6e1431]: "7"
+            - generic [ref=f6e1432]: "8"
+            - generic [ref=f6e1433]: "9"
+            - generic [ref=f6e1434]: "10"
+            - generic [ref=f6e1435]: "11"
+            - generic [ref=f6e1436]: "12"
+            - generic [ref=f6e1437]: "13"
+            - generic [ref=f6e1438]: "14"
+            - generic [ref=f6e1439]: "15"
+            - generic [ref=f6e1440]: "16"
+            - generic [ref=f6e1441]: "17"
+            - generic [ref=f6e1442]: "18"
+            - generic [ref=f6e1443]: "19"
+            - generic [ref=f6e1444]: "20"
+            - generic [ref=f6e1445]: "21"
+            - generic [ref=f6e1446]: "22"
+            - generic [ref=f6e1447]: "23"
+            - generic [ref=f6e1448]: "24"
+            - generic [ref=f6e1449]: "25"
+            - generic [ref=f6e1450]: "26"
+            - generic [ref=f6e1451]: "27"
+            - generic [ref=f6e1452]: "28"
+            - generic [ref=f6e1453]: "29"
+            - generic [ref=f6e1454]: "30"
+            - generic [ref=f6e1455]: "31"
+            - generic [ref=f6e1456]: "32"
+            - generic [ref=f6e1457]: "33"
+            - generic [ref=f6e1458]: "34"
+            - generic [ref=f6e1459]: "35"
+            - generic [ref=f6e1460]: "36"
+            - generic [ref=f6e1461]: "37"
+            - generic [ref=f6e1462]: "38"
+            - generic [ref=f6e1463]: "39"
+            - generic [ref=f6e1464]: "40"
+            - generic [ref=f6e1465]: "41"
+            - generic [ref=f6e1466]: "42"
+            - generic [ref=f6e1467]: "43"
+            - generic [ref=f6e1468]: "44"
+            - generic [ref=f6e1469]: "45"
+            - generic [ref=f6e1470]: "46"
+            - generic [ref=f6e1471]: "47"
+            - generic [ref=f6e1472]: "48"
+            - generic [ref=f6e1473]: "49"
+            - generic [ref=f6e1474]: "50"
+            - generic [ref=f6e1475]: "51"
+            - generic [ref=f6e1476]: "52"
+            - generic [ref=f6e1477]: "53"
+            - generic [ref=f6e1478]: "54"
+            - generic [ref=f6e1479]: "55"
+            - generic [ref=f6e1480]: "56"
+            - generic [ref=f6e1481]: "57"
+            - generic [ref=f6e1482]: "58"
+            - generic [ref=f6e1483]: "59"
+            - generic [ref=f6e1484]: "60"
+            - generic [ref=f6e1485]: "61"
+            - generic [ref=f6e1486]: "62"
+            - generic [ref=f6e1487]: "63"
+            - generic [ref=f6e1488]: "64"
+            - generic [ref=f6e1489]: "65"
+            - generic [ref=f6e1490]: "66"
+            - generic [ref=f6e1491]: "67"
+            - generic [ref=f6e1492]: "68"
+            - generic [ref=f6e1493]: "69"
+            - generic [ref=f6e1494]: "70"
+            - generic [ref=f6e1495]: "71"
+            - generic [ref=f6e1496]: "72"
+            - generic [ref=f6e1497]: "73"
+            - generic [ref=f6e1498]: "74"
+            - generic [ref=f6e1499]: "75"
+            - generic [ref=f6e1500]: "76"
+            - generic [ref=f6e1501]: "77"
+            - generic [ref=f6e1502]: "78"
+            - generic [ref=f6e1503]: "79"
+            - generic [ref=f6e1504]: "80"
+            - generic [ref=f6e1505]: "81"
+            - generic [ref=f6e1506]: "82"
+            - generic [ref=f6e1507]: "83"
+            - generic [ref=f6e1508]: "84"
+            - generic [ref=f6e1509]: "85"
+            - generic [ref=f6e1510]: "86"
+            - generic [ref=f6e1511]: "87"
+            - generic [ref=f6e1512]: "88"
+            - generic [ref=f6e1513]: "89"
+            - generic [ref=f6e1514]: "90"
+            - generic [ref=f6e1515]: "91"
+            - generic [ref=f6e1516]: "92"
+            - generic [ref=f6e1517]: "93"
+            - generic [ref=f6e1518]: "94"
+            - generic [ref=f6e1519]: "95"
+            - generic [ref=f6e1520]: "96"
+            - generic [ref=f6e1521]: "97"
+            - generic [ref=f6e1522]: "98"
+            - generic [ref=f6e1523]: "99"
+            - generic [ref=f6e1524]: "100"
+            - generic [ref=f6e1525]: "101"
+            - generic [ref=f6e1526]: "102"
+            - generic [ref=f6e1527]: "103"
+            - generic [ref=f6e1528]: "104"
+            - generic [ref=f6e1529]: "105"
+            - generic [ref=f6e1530]: "106"
+            - generic [ref=f6e1531]: "107"
+            - generic [ref=f6e1532]: "108"
+            - generic [ref=f6e1533]: "109"
+            - generic [ref=f6e1534]: "110"
+            - generic [ref=f6e1535]: "111"
+            - generic [ref=f6e1536]: "112"
+            - generic [ref=f6e1537]: "113"
+            - generic [ref=f6e1538]: "114"
+            - generic [ref=f6e1539]: "115"
+            - generic [ref=f6e1540]: "116"
+            - generic [ref=f6e1541]: "117"
+            - generic [ref=f6e1542]: "118"
+            - generic [ref=f6e1543]: "119"
+            - generic [ref=f6e1544]: "120"
+            - generic [ref=f6e1545]: "121"
+            - generic [ref=f6e1546]: "122"
+            - generic [ref=f6e1547]: "123"
+            - generic [ref=f6e1548]: "124"
+            - generic [ref=f6e1549]: "125"
+            - generic [ref=f6e1550]: "126"
+            - generic [ref=f6e1551]: "127"
+            - generic [ref=f6e1552]: "128"
+            - generic [ref=f6e1553]: "129"
+            - generic [ref=f6e1554]: "130"
+            - generic [ref=f6e1555]: "131"
+            - generic [ref=f6e1556]: "132"
+            - generic [ref=f6e1557]: "133"
+            - generic [ref=f6e1558]: "134"
+            - generic [ref=f6e1559]: "135"
+            - generic [ref=f6e1560]: "136"
+            - generic [ref=f6e1561]: "137"
+            - generic [ref=f6e1562]: "138"
+            - generic [ref=f6e1563]: "139"
+            - generic [ref=f6e1564]: "140"
+            - generic [ref=f6e1565]: "141"
+            - generic [ref=f6e1566]: "142"
+            - generic [ref=f6e1567]: "143"
+            - generic [ref=f6e1568]: "144"
+            - generic [ref=f6e1569]: "145"
+            - generic [ref=f6e1570]: "146"
+            - generic [ref=f6e1571]: "147"
+            - generic [ref=f6e1572]: "148"
+            - generic [ref=f6e1573]: "149"
+            - generic [ref=f6e1574]: "150"
+            - generic [ref=f6e1575]: "151"
+            - generic [ref=f6e1576]: "152"
+            - generic [ref=f6e1577]: "153"
+            - generic [ref=f6e1578]: "154"
+            - generic [ref=f6e1579]: "155"
+            - generic [ref=f6e1580]: "156"
+            - generic [ref=f6e1581]: "157"
+            - generic [ref=f6e1582]: "158"
+            - generic [ref=f6e1583]: "159"
+            - generic [ref=f6e1584]: "160"
+            - generic [ref=f6e1585]: "161"
+            - generic [ref=f6e1586]: "162"
+            - generic [ref=f6e1587]: "163"
+            - generic [ref=f6e1588]: "164"
+            - generic [ref=f6e1589]: "165"
+            - generic [ref=f6e1590]: "166"
+            - generic [ref=f6e1591]: "167"
+            - generic [ref=f6e1592]: "168"
+            - generic [ref=f6e1593]: "169"
+            - generic [ref=f6e1594]: "170"
+            - generic [ref=f6e1595]: "171"
+            - generic [ref=f6e1596]: "172"
+            - generic [ref=f6e1597]: "173"
+            - generic [ref=f6e1598]: "174"
+            - generic [ref=f6e1599]: "175"
+            - generic [ref=f6e1600]: "176"
+            - generic [ref=f6e1601]: "177"
+            - generic [ref=f6e1602]: "178"
+            - generic [ref=f6e1603]: "179"
+            - generic [ref=f6e1604]: "180"
+            - generic [ref=f6e1605]: "181"
+            - generic [ref=f6e1606]: "182"
+            - generic [ref=f6e1607]: "183"
+            - generic [ref=f6e1608]: "184"
+            - generic [ref=f6e1609]: "185"
+            - generic [ref=f6e1610]: "186"
+            - generic [ref=f6e1611]: "187"
+            - generic [ref=f6e1612]: "188"
+            - generic [ref=f6e1613]: "189"
+            - generic [ref=f6e1614]: "190"
+            - generic [ref=f6e1615]: "191"
+            - generic [ref=f6e1616]: "192"
+            - generic [ref=f6e1617]: "193"
+            - generic [ref=f6e1618]: "194"
+            - generic [ref=f6e1619]: "195"
+            - generic [ref=f6e1620]: "196"
+            - generic [ref=f6e1621]: "197"
+            - generic [ref=f6e1622]: "198"
+            - generic [ref=f6e1623]: "199"
+            - generic [ref=f6e1624]: "200"
+            - generic [ref=f6e1625]: "201"
+            - generic [ref=f6e1626]: "202"
+            - generic [ref=f6e1627]: "203"
+            - generic [ref=f6e1628]: "204"
+            - generic [ref=f6e1629]: "205"
+            - generic [ref=f6e1630]: "206"
+            - generic [ref=f6e1631]: "207"
+            - generic [ref=f6e1632]: "208"
+            - generic [ref=f6e1633]: "209"
+            - generic [ref=f6e1634]: "210"
+            - generic [ref=f6e1635]: "211"
+            - generic [ref=f6e1636]: "212"
+            - generic [ref=f6e1637]: "213"
+            - generic [ref=f6e1638]: "214"
+            - generic [ref=f6e1639]: "215"
+            - generic [ref=f6e1640]: "216"
+            - generic [ref=f6e1641]: "217"
+            - generic [ref=f6e1642]: "218"
+            - generic [ref=f6e1643]: "219"
+            - generic [ref=f6e1644]: "220"
+            - generic [ref=f6e1645]: "221"
+            - generic [ref=f6e1646]: "222"
+            - generic [ref=f6e1647]: "223"
+            - generic [ref=f6e1648]: "224"
+            - generic [ref=f6e1649]: "225"
+            - generic [ref=f6e1650]: "226"
+            - generic [ref=f6e1651]: "227"
+            - generic [ref=f6e1652]: "228"
+            - generic [ref=f6e1653]: "229"
+            - generic [ref=f6e1654]: "230"
+            - generic [ref=f6e1655]: "231"
+            - generic [ref=f6e1656]: "232"
+            - generic [ref=f6e1657]: "233"
+            - generic [ref=f6e1658]: "234"
+            - generic [ref=f6e1659]: "235"
+            - generic [ref=f6e1660]: "236"
+            - generic [ref=f6e1661]: "237"
+            - generic [ref=f6e1662]: "238"
+            - generic [ref=f6e1663]: "239"
+            - generic [ref=f6e1664]: "240"
+            - generic [ref=f6e1665]: "241"
+            - generic [ref=f6e1666]: "242"
+            - generic [ref=f6e1667]: "243"
+            - generic [ref=f6e1668]: "244"
+            - generic [ref=f6e1669]: "245"
+            - generic [ref=f6e1670]: "246"
+            - generic [ref=f6e1671]: "247"
+            - generic [ref=f6e1672]: "248"
+            - generic [ref=f6e1673]: "249"
+            - generic [ref=f6e1674]: "250"
+            - generic [ref=f6e1675]: "251"
+            - generic [ref=f6e1676]: "252"
+            - generic [ref=f6e1677]: "253"
+            - generic [ref=f6e1678]: "254"
+            - generic [ref=f6e1679]: "255"
+            - generic [ref=f6e1680]: "256"
+            - generic [ref=f6e1681]: "257"
+            - generic [ref=f6e1682]: "258"
+            - generic [ref=f6e1683]: "259"
+            - generic [ref=f6e1684]: "260"
+            - generic [ref=f6e1685]: "261"
+            - generic [ref=f6e1686]: "262"
+            - generic [ref=f6e1687]: "263"
+            - generic [ref=f6e1688]: "264"
+            - generic [ref=f6e1689]: "265"
+            - generic [ref=f6e1690]: "266"
+            - generic [ref=f6e1691]: "267"
+            - generic [ref=f6e1692]: "268"
+            - generic [ref=f6e1693]: "269"
+            - generic [ref=f6e1694]: "270"
+            - generic [ref=f6e1695]: "271"
+            - generic [ref=f6e1696]: "272"
+            - generic [ref=f6e1697]: "273"
+            - generic [ref=f6e1698]: "274"
+            - generic [ref=f6e1699]: "275"
+            - generic [ref=f6e1700]: "276"
+            - generic [ref=f6e1701]: "277"
+            - generic [ref=f6e1702]: "278"
+            - generic [ref=f6e1703]: "279"
+            - generic [ref=f6e1704]: "280"
+            - generic [ref=f6e1705]: "281"
+            - generic [ref=f6e1706]: "282"
+            - generic [ref=f6e1707]: "283"
+            - generic [ref=f6e1708]: "284"
+            - generic [ref=f6e1709]: "285"
+            - generic [ref=f6e1710]: "286"
+            - generic [ref=f6e1711]: "287"
+            - generic [ref=f6e1712]: "288"
+            - generic [ref=f6e1713]: "289"
+            - generic [ref=f6e1714]: "290"
+            - generic [ref=f6e1715]: "291"
+            - generic [ref=f6e1716]: "292"
+            - generic [ref=f6e1717]: "293"
+            - generic [ref=f6e1718]: "294"
+            - generic [ref=f6e1719]: "295"
+            - generic [ref=f6e1720]: "296"
+          - generic [ref=f6e1721]:
+            - generic [aria-hidden]:
+              - code:
+                - generic: "#include <Wire.h>"
+                - generic: "#include <Adafruit_GFX.h>"
+                - generic: "#include <Adafruit_SSD1306.h>"
+                - generic:
+                  - text: "#define SCREEN_WIDTH"
+                  - generic: "128"
+                - generic:
+                  - text: "#define SCREEN_HEIGHT"
+                  - generic: "64"
+                - generic:
+                  - text: "#define OLED_RESET"
+                  - generic: "-1"
+                - generic:
+                  - text: "#define SCREEN_ADDRESS"
+                  - generic: "0x3C"
+                - text: Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET); // Pin definitions
+                - generic: "#define JOYSTICK_VRX A0 // Vertical (forward/backward)"
+                - generic: "#define JOYSTICK_VRY A1 // Horizontal (left/right)"
+                - generic:
+                  - text: "#define JOYSTICK_SW"
+                  - generic: "2"
+                  - text: // Button
+                - text: // Game constants
+                - generic:
+                  - text: "#define ROAD_WIDTH"
+                  - generic: "80"
+                - generic:
+                  - text: "#define ROAD_LEFT"
+                  - generic: (SCREEN_WIDTH - ROAD_WIDTH) / 2
+                - generic:
+                  - text: "#define ROAD_RIGHT"
+                  - generic: ROAD_LEFT + ROAD_WIDTH
+                - generic:
+                  - text: "#define CAR_WIDTH"
+                  - generic: "12"
+                - generic:
+                  - text: "#define CAR_HEIGHT"
+                  - generic: "16"
+                - generic:
+                  - text: "#define MAX_SPEED"
+                  - generic: "8"
+                - generic:
+                  - text: "#define MIN_SPEED"
+                  - generic: "0"
+                - generic:
+                  - text: "#define NUM_SEGMENTS"
+                  - generic: "8"
+                - generic:
+                  - text: "#define SEGMENT_HEIGHT"
+                  - generic: "8"
+                - text: "// Game state struct Car { float x; float y; float speed; float lateralSpeed; } playerCar; struct RoadSegment { float y; float width; float curve; }; RoadSegment segments[NUM_SEGMENTS]; float roadOffset = 0; float roadCurve = 0; float targetCurve = 0; int score = 0; bool gameOver = false; unsigned long lastFrameTime = 0; // Car sprite (simple 12x16 bitmap) const unsigned char PROGMEM carBitmap[] = { 0x00, 0x60, 0x00, // ## 0x01, 0xF0, 0x00, // ##### 0x07, 0xF8, 0x00, // ####### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x07, 0xF8, 0x00, // ####### 0x03, 0xF0, 0x00, // ##### 0x01, 0xE0, 0x00, // ### 0x00, 0xC0, 0x00, // ## 0x00, 0x00, 0x00 // }; void setup() { Serial.begin(9600); // Initialize joystick pins pinMode(JOYSTICK_VRX, INPUT); pinMode(JOYSTICK_VRY, INPUT); pinMode(JOYSTICK_SW, INPUT_PULLUP); // Initialize OLED if(!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) { Serial.println(F(\"SSD1306 allocation failed\")); for(;;); } display.clearDisplay(); display.setTextSize(1); display.setTextColor(SSD1306_WHITE); display.display(); resetGame(); } void resetGame() { // Initialize player car playerCar.x = SCREEN_WIDTH / 2.0; playerCar.y = SCREEN_HEIGHT - 25; playerCar.speed = 3; playerCar.lateralSpeed = 0; // Initialize road segments for (int i = 0; i < NUM_SEGMENTS; i++) { segments[i].y = i * SEGMENT_HEIGHT; segments[i].width = ROAD_WIDTH; segments[i].curve = 0; } roadOffset = 0; roadCurve = 0; targetCurve = 0; score = 0; gameOver = false; } void loop() { unsigned long currentTime = millis(); float deltaTime = (currentTime - lastFrameTime) / 1000.0; if (deltaTime > 0.1) deltaTime = 0.1; // Cap at 10 FPS equivalent lastFrameTime = currentTime; if (!gameOver) { updateGame(deltaTime); } else { // Check for restart if (digitalRead(JOYSTICK_SW) == LOW) { delay(200); // Debounce resetGame(); } } drawGame(); delay(16); // ~60 FPS } void updateGame(float deltaTime) { // Read joystick int joyY = analogRead(JOYSTICK_VRX); int joyX = analogRead(JOYSTICK_VRY); // Map joystick to speed and steering // Y axis controls speed (forward/backward) float speedInput = (joyY - 512) / 512.0; // -1 to 1 playerCar.speed = mapFloat(abs(speedInput), 0, 1, 2, MAX_SPEED); // X axis controls steering float steerInput = (joyX - 512) / 512.0; // -1 to 1 playerCar.lateralSpeed = steerInput * 60 * deltaTime; // Lateral movement // Update car position playerCar.x += playerCar.lateralSpeed; // Keep car on screen if (playerCar.x < CAR_WIDTH/2) playerCar.x = CAR_WIDTH/2; if (playerCar.x > SCREEN_WIDTH - CAR_WIDTH/2) playerCar.x = SCREEN_WIDTH - CAR_WIDTH/2; // Update road curve (pseudo-random winding road) static unsigned long lastCurveChange = 0; if (millis() - lastCurveChange > 2000) { targetCurve = random(-30, 30) / 10.0; lastCurveChange = millis(); } // Smooth curve transition roadCurve += (targetCurve - roadCurve) * 0.02; // Update road offset (scrolling effect) roadOffset += playerCar.speed * deltaTime * 10; if (roadOffset >= SEGMENT_HEIGHT) { roadOffset -= SEGMENT_HEIGHT; score += 1; // Shift segments and generate new one for (int i = 0; i < NUM_SEGMENTS - 1; i++) { segments[i] = segments[i + 1]; } segments[NUM_SEGMENTS - 1].y = (NUM_SEGMENTS - 1) * SEGMENT_HEIGHT; segments[NUM_SEGMENTS - 1].curve = roadCurve; } // Check collision with road edges float roadCenter = SCREEN_WIDTH / 2.0 + roadCurve * sin(millis() / 1000.0); float leftEdge = roadCenter - ROAD_WIDTH / 2.0; float rightEdge = roadCenter + ROAD_WIDTH / 2.0; if (playerCar.x - CAR_WIDTH/2 < leftEdge || playerCar.x + CAR_WIDTH/2 > rightEdge) { // Off-road - slow down or game over playerCar.speed *= 0.5; if (playerCar.speed < 1) { // Optional: game over on extended off-road } } // Check for pause/restart button if (digitalRead(JOYSTICK_SW) == LOW) { delay(200); // Could implement pause menu here } } void drawGame() { display.clearDisplay(); // Draw sky (top half is black by default) // Draw road with 2.5D perspective effect drawRoad(); // Draw car drawCar(); // Draw HUD display.setTextSize(1); display.setTextColor(SSD1306_WHITE); display.setCursor(0, 0); display.print(F(\"SCORE:\")); display.print(score); // Draw speed display.setCursor(SCREEN_WIDTH - 40, 0); display.print(F(\"SPD:\")); display.print((int)playerCar.speed); if (gameOver) { display.setTextSize(2); display.setCursor(20, SCREEN_HEIGHT/2 - 8); display.print(F(\"GAME OVER\")); display.setTextSize(1); display.setCursor(15, SCREEN_HEIGHT/2 + 10); display.print(F(\"Press btn to restart\")); } display.display(); } void drawRoad() { // Calculate road center with curve float roadCenter = SCREEN_WIDTH / 2.0; // Draw road segments with perspective for (int i = NUM_SEGMENTS - 1; i >= 0; i--) { float y = segments[i].y - roadOffset; if (y < 0) y += NUM_SEGMENTS * SEGMENT_HEIGHT; // Perspective scaling float perspective = (y + 20) / (float)(SCREEN_HEIGHT + 20); float segmentWidth = ROAD_WIDTH * perspective; float curveOffset = segments[i].curve * (1.0 - perspective) * 20; float segLeft = roadCenter - segmentWidth / 2.0 + curveOffset; float segRight = roadCenter + segmentWidth / 2.0 + curveOffset; // Draw road segment int yInt = (int)y; if (yInt >= 0 && yInt < SCREEN_HEIGHT - 10) { // Road surface display.drawLine(segLeft, yInt, segRight, yInt, SSD1306_WHITE); // Side lines if (i % 2 == 0) { display.drawPixel(segLeft, yInt, SSD1306_WHITE); display.drawPixel(segRight, yInt, SSD1306_WHITE); } } } // Draw road borders for (int y = 10; y < SCREEN_HEIGHT; y++) { float perspective = (y + 20) / (float)(SCREEN_HEIGHT + 20); float segmentWidth = ROAD_WIDTH * perspective; float curveOffset = roadCurve * (1.0 - perspective) * 20; float leftBorder = roadCenter - segmentWidth / 2.0 + curveOffset; float rightBorder = roadCenter + segmentWidth / 2.0 + curveOffset; // Draw border markers if ((y + (int)roadOffset) % 8 < 4) { if (leftBorder >= 0 && leftBorder < SCREEN_WIDTH) display.drawPixel(leftBorder, y, SSD1306_WHITE); if (rightBorder >= 0 && rightBorder < SCREEN_WIDTH) display.drawPixel(rightBorder, y, SSD1306_WHITE); } } } void drawCar() { // Draw car using bitmap int carX = (int)(playerCar.x - CAR_WIDTH / 2); int carY = (int)(playerCar.y - CAR_HEIGHT / 2); display.drawBitmap(carX, carY, carBitmap, CAR_WIDTH, CAR_HEIGHT, SSD1306_WHITE); // Draw car shadow/outline for depth effect display.drawRect(carX - 1, carY - 1, CAR_WIDTH + 2, CAR_HEIGHT + 2, SSD1306_BLACK); } float mapFloat(float x, float in_min, float in_max, float out_min, float out_max) { return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min; }"
+            - textbox "Edit sketch.ino" [ref=f6e1722]: "#include <Wire.h> #include <Adafruit_GFX.h> #include <Adafruit_SSD1306.h> #define SCREEN_WIDTH 128 #define SCREEN_HEIGHT 64 #define OLED_RESET -1 #define SCREEN_ADDRESS 0x3C Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET); // Pin definitions #define JOYSTICK_VRX A0 // Vertical (forward/backward) #define JOYSTICK_VRY A1 // Horizontal (left/right) #define JOYSTICK_SW 2 // Button // Game constants #define ROAD_WIDTH 80 #define ROAD_LEFT (SCREEN_WIDTH - ROAD_WIDTH) / 2 #define ROAD_RIGHT ROAD_LEFT + ROAD_WIDTH #define CAR_WIDTH 12 #define CAR_HEIGHT 16 #define MAX_SPEED 8 #define MIN_SPEED 0 #define NUM_SEGMENTS 8 #define SEGMENT_HEIGHT 8 // Game state struct Car { float x; float y; float speed; float lateralSpeed; } playerCar; struct RoadSegment { float y; float width; float curve; }; RoadSegment segments[NUM_SEGMENTS]; float roadOffset = 0; float roadCurve = 0; float targetCurve = 0; int score = 0; bool gameOver = false; unsigned long lastFrameTime = 0; // Car sprite (simple 12x16 bitmap) const unsigned char PROGMEM carBitmap[] = { 0x00, 0x60, 0x00, // ## 0x01, 0xF0, 0x00, // ##### 0x07, 0xF8, 0x00, // ####### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x0F, 0xFC, 0x00, // ######### 0x07, 0xF8, 0x00, // ####### 0x03, 0xF0, 0x00, // ##### 0x01, 0xE0, 0x00, // ### 0x00, 0xC0, 0x00, // ## 0x00, 0x00, 0x00 // }; void setup() { Serial.begin(9600); // Initialize joystick pins pinMode(JOYSTICK_VRX, INPUT); pinMode(JOYSTICK_VRY, INPUT); pinMode(JOYSTICK_SW, INPUT_PULLUP); // Initialize OLED if(!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) { Serial.println(F(\"SSD1306 allocation failed\")); for(;;); } display.clearDisplay(); display.setTextSize(1); display.setTextColor(SSD1306_WHITE); display.display(); resetGame(); } void resetGame() { // Initialize player car playerCar.x = SCREEN_WIDTH / 2.0; playerCar.y = SCREEN_HEIGHT - 25; playerCar.speed = 3; playerCar.lateralSpeed = 0; // Initialize road segments for (int i = 0; i < NUM_SEGMENTS; i++) { segments[i].y = i * SEGMENT_HEIGHT; segments[i].width = ROAD_WIDTH; segments[i].curve = 0; } roadOffset = 0; roadCurve = 0; targetCurve = 0; score = 0; gameOver = false; } void loop() { unsigned long currentTime = millis(); float deltaTime = (currentTime - lastFrameTime) / 1000.0; if (deltaTime > 0.1) deltaTime = 0.1; // Cap at 10 FPS equivalent lastFrameTime = currentTime; if (!gameOver) { updateGame(deltaTime); } else { // Check for restart if (digitalRead(JOYSTICK_SW) == LOW) { delay(200); // Debounce resetGame(); } } drawGame(); delay(16); // ~60 FPS } void updateGame(float deltaTime) { // Read joystick int joyY = analogRead(JOYSTICK_VRX); int joyX = analogRead(JOYSTICK_VRY); // Map joystick to speed and steering // Y axis controls speed (forward/backward) float speedInput = (joyY - 512) / 512.0; // -1 to 1 playerCar.speed = mapFloat(abs(speedInput), 0, 1, 2, MAX_SPEED); // X axis controls steering float steerInput = (joyX - 512) / 512.0; // -1 to 1 playerCar.lateralSpeed = steerInput * 60 * deltaTime; // Lateral movement // Update car position playerCar.x += playerCar.lateralSpeed; // Keep car on screen if (playerCar.x < CAR_WIDTH/2) playerCar.x = CAR_WIDTH/2; if (playerCar.x > SCREEN_WIDTH - CAR_WIDTH/2) playerCar.x = SCREEN_WIDTH - CAR_WIDTH/2; // Update road curve (pseudo-random winding road) static unsigned long lastCurveChange = 0; if (millis() - lastCurveChange > 2000) { targetCurve = random(-30, 30) / 10.0; lastCurveChange = millis(); } // Smooth curve transition roadCurve += (targetCurve - roadCurve) * 0.02; // Update road offset (scrolling effect) roadOffset += playerCar.speed * deltaTime * 10; if (roadOffset >= SEGMENT_HEIGHT) { roadOffset -= SEGMENT_HEIGHT; score += 1; // Shift segments and generate new one for (int i = 0; i < NUM_SEGMENTS - 1; i++) { segments[i] = segments[i + 1]; } segments[NUM_SEGMENTS - 1].y = (NUM_SEGMENTS - 1) * SEGMENT_HEIGHT; segments[NUM_SEGMENTS - 1].curve = roadCurve; } // Check collision with road edges float roadCenter = SCREEN_WIDTH / 2.0 + roadCurve * sin(millis() / 1000.0); float leftEdge = roadCenter - ROAD_WIDTH / 2.0; float rightEdge = roadCenter + ROAD_WIDTH / 2.0; if (playerCar.x - CAR_WIDTH/2 < leftEdge || playerCar.x + CAR_WIDTH/2 > rightEdge) { // Off-road - slow down or game over playerCar.speed *= 0.5; if (playerCar.speed < 1) { // Optional: game over on extended off-road } } // Check for pause/restart button if (digitalRead(JOYSTICK_SW) == LOW) { delay(200); // Could implement pause menu here } } void drawGame() { display.clearDisplay(); // Draw sky (top half is black by default) // Draw road with 2.5D perspective effect drawRoad(); // Draw car drawCar(); // Draw HUD display.setTextSize(1); display.setTextColor(SSD1306_WHITE); display.setCursor(0, 0); display.print(F(\"SCORE:\")); display.print(score); // Draw speed display.setCursor(SCREEN_WIDTH - 40, 0); display.print(F(\"SPD:\")); display.print((int)playerCar.speed); if (gameOver) { display.setTextSize(2); display.setCursor(20, SCREEN_HEIGHT/2 - 8); display.print(F(\"GAME OVER\")); display.setTextSize(1); display.setCursor(15, SCREEN_HEIGHT/2 + 10); display.print(F(\"Press btn to restart\")); } display.display(); } void drawRoad() { // Calculate road center with curve float roadCenter = SCREEN_WIDTH / 2.0; // Draw road segments with perspective for (int i = NUM_SEGMENTS - 1; i >= 0; i--) { float y = segments[i].y - roadOffset; if (y < 0) y += NUM_SEGMENTS * SEGMENT_HEIGHT; // Perspective scaling float perspective = (y + 20) / (float)(SCREEN_HEIGHT + 20); float segmentWidth = ROAD_WIDTH * perspective; float curveOffset = segments[i].curve * (1.0 - perspective) * 20; float segLeft = roadCenter - segmentWidth / 2.0 + curveOffset; float segRight = roadCenter + segmentWidth / 2.0 + curveOffset; // Draw road segment int yInt = (int)y; if (yInt >= 0 && yInt < SCREEN_HEIGHT - 10) { // Road surface display.drawLine(segLeft, yInt, segRight, yInt, SSD1306_WHITE); // Side lines if (i % 2 == 0) { display.drawPixel(segLeft, yInt, SSD1306_WHITE); display.drawPixel(segRight, yInt, SSD1306_WHITE); } } } // Draw road borders for (int y = 10; y < SCREEN_HEIGHT; y++) { float perspective = (y + 20) / (float)(SCREEN_HEIGHT + 20); float segmentWidth = ROAD_WIDTH * perspective; float curveOffset = roadCurve * (1.0 - perspective) * 20; float leftBorder = roadCenter - segmentWidth / 2.0 + curveOffset; float rightBorder = roadCenter + segmentWidth / 2.0 + curveOffset; // Draw border markers if ((y + (int)roadOffset) % 8 < 4) { if (leftBorder >= 0 && leftBorder < SCREEN_WIDTH) display.drawPixel(leftBorder, y, SSD1306_WHITE); if (rightBorder >= 0 && rightBorder < SCREEN_WIDTH) display.drawPixel(rightBorder, y, SSD1306_WHITE); } } } void drawCar() { // Draw car using bitmap int carX = (int)(playerCar.x - CAR_WIDTH / 2); int carY = (int)(playerCar.y - CAR_HEIGHT / 2); display.drawBitmap(carX, carY, carBitmap, CAR_WIDTH, CAR_HEIGHT, SSD1306_WHITE); // Draw car shadow/outline for depth effect display.drawRect(carX - 1, carY - 1, CAR_WIDTH + 2, CAR_HEIGHT + 2, SSD1306_BLACK); } float mapFloat(float x, float in_min, float in_max, float out_min, float out_max) { return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min; }"
+  - generic [ref=f6e1723]:
+    - generic [ref=f6e1724]: "Runtime: Connected"
+    - generic [ref=f6e1726]: Project r14
+    - generic [ref=f6e1727]: Server saved
+    - button "Connect board & flash" [ref=f6e1728] [cursor=pointer]
+    - generic [ref=f6e1735]: Velxio · AVR8 · Open source

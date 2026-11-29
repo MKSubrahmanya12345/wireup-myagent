@@ -33,6 +33,7 @@ from backend.wireup.agent.mcp_routes import router as mcp_router
 from backend.wireup.agent.local_routes import router as local_opencode_router
 from backend.wireup.hardware.preflight import create_preflight_router
 from backend.wireup.projects.sample_projects import router as sample_router
+from backend.wireup.prototype.routes import router as prototype_router
 from backend.wireup.core.security import SecurityMiddleware
 from backend.wireup.software.software_hosting import create_software_router
 
@@ -153,6 +154,7 @@ def create_app(**_ignored):
     application.include_router(create_preflight_router(hw_service))
     application.include_router(create_software_router(hw_service))
     application.include_router(sample_router)
+    application.include_router(prototype_router)
     application.include_router(mcp_router)
     application.include_router(mcp_http_router)
     application.include_router(agent_box_router)

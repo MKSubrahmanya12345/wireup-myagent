@@ -153,6 +153,17 @@ PART_SPECS: dict[str, dict[str, Any]] = {
     'photoresistor-sensor': {'prefix': 'U', 'typ_ma': 1.5, 'peak_ma': 3.0, 'vcc_pins': ('VCC',), 'gnd_pins': ('GND',)},
     'ntc-temperature-sensor': {'prefix': 'U', 'typ_ma': 0.5, 'peak_ma': 1.0, 'vcc_pins': ('VCC',), 'gnd_pins': ('GND',)},
     'ky-040': {'prefix': 'SW', 'typ_ma': 2.0, 'peak_ma': 4.0, 'vcc_pins': ('VCC',), 'gnd_pins': ('GND',)},
+    'nrf24l01-plus': {
+        'prefix': 'U', 'typ_ma': 11.3, 'peak_ma': 13.5,
+        'min_v': 1.9, 'max_v': 3.6, 'vcc_pins': ('VCC',), 'gnd_pins': ('GND',),
+    },
+    'dc-motor': {'prefix': 'M', 'typ_ma': 0.0, 'peak_ma': 1200.0},
+    'battery-lipo-2s': {'prefix': 'BT', 'typ_ma': 0.0, 'peak_ma': 0.0, 'vcc_pins': ('+',), 'gnd_pins': ('−',)},
+    'reg-buck-5v': {'prefix': 'U', 'typ_ma': 0.0, 'peak_ma': 0.0, 'vcc_pins': ('VIN',), 'gnd_pins': ('GND',)},
+    'motor-driver-tb6612fng': {
+        'prefix': 'U', 'typ_ma': 0.0, 'peak_ma': 0.0,
+        'vcc_pins': ('VCC', 'VM'), 'gnd_pins': ('GND',),
+    },
 }
 
 _UNIT_SCALE = {

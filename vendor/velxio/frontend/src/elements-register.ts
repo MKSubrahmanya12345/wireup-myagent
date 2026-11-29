@@ -35,3 +35,4 @@ import './components/velxio-components/RelayElements';
 import './components/velxio-components/Ssd1306I2cElement';
 import './components/velxio-components/Stm32BluePillElement';
 import './components/velxio-components/TransistorElements';
+import './components/velxio-components/WireupRcElements';

@@ -1,0 +1,7 @@
+- main [ref=e61]:
+  - heading "WireUp 2D Hardware Sim" [level=1] [ref=e62]
+  - paragraph [ref=e63]: Open a project or create one to start simulating.
+  - link "Describe what to build" [ref=e65] [cursor=pointer]:
+    - /url: /
+  - list
+  - paragraph [ref=e66]: No projects yet.

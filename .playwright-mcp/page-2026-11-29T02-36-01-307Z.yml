@@ -1,0 +1,51 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic [ref=e5]:
+      - link "WireUp home" [ref=e6] [cursor=pointer]:
+        - /url: /
+        - generic [ref=e7]: W
+        - generic [ref=e8]: WIREUP
+      - link "Projects" [ref=e9] [cursor=pointer]:
+        - /url: /projects
+  - main [ref=e10]:
+    - generic [ref=e11]:
+      - generic [ref=e12]:
+        - paragraph [ref=e13]: AI hardware prototyping
+        - heading "Design, simulate and ship real circuits." [level=1] [ref=e14]
+        - paragraph [ref=e15]: Describe it in one sentence. WireUp picks the parts, wires the pins, writes the firmware, and runs it in a real emulator — so you find the mistakes before you solder anything.
+        - generic [ref=e16]:
+          - generic [ref=e17]: Describe your circuit
+          - textbox "Describe your hardware prototype" [ref=e18]:
+            - /placeholder: Build an Arduino circuit that blinks an LED and prints to the serial monitor…
+          - generic [ref=e19]:
+            - generic [ref=e20]: Enter to build · Shift+Enter for a new line
+            - button "Build prototype" [ref=e21]
+        - list "Example prompts" [ref=e24]:
+          - listitem [ref=e25]:
+            - button "Temperature display on an OLED" [ref=e26]
+          - listitem [ref=e27]:
+            - button "Motion-activated night light" [ref=e28]
+          - listitem [ref=e29]:
+            - button "Servo that tracks a potentiometer" [ref=e30]
+          - listitem [ref=e31]:
+            - button "Traffic light with pedestrian button" [ref=e32]
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - generic [ref=e35]: agent run
+          - generic [ref=e40]:
+            - paragraph [ref=e41]:
+              - generic [ref=e42]: "01"
+              - generic [ref=e43]: compile
+            - paragraph [ref=e46]:
+              - generic [ref=e47]: "02"
+              - generic [ref=e48]: wire
+              - generic [ref=e49]: wiring D13 -> 220R -> LED
+            - paragraph [ref=e50]:
+              - generic [ref=e51]: "03"
+              - generic [ref=e52]: build
+              - generic [ref=e53]: compiling firmware... ok
+            - paragraph [ref=e54]:
+              - generic [ref=e55]: "04"
+              - generic [ref=e56]: verify
+              - generic [ref=e57]: "emulator: serial 'blink' x3 verified"
+        - paragraph [ref=e58]: A real run — AVR8js on the board you pick

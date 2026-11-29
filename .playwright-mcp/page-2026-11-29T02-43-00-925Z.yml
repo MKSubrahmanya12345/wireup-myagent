@@ -1,0 +1,9 @@
+- main [ref=f5e3]:
+  - heading "WireUp 2D Hardware Sim" [level=1] [ref=f5e4]
+  - paragraph [ref=f5e5]: Open a project or create one to start simulating.
+  - link "Describe what to build" [ref=f5e7] [cursor=pointer]:
+    - /url: /
+  - list [ref=f5e8]:
+    - listitem [ref=f5e9]:
+      - link "Hiesp32-s3" [ref=f5e10] [cursor=pointer]:
+        - /url: /project/3f06ad9ae2ec4fe28de077f7169acf03

@@ -1,0 +1,12 @@
+- main [ref=f6e3]:
+  - generic [ref=f6e4]:
+    - link "WireUp home" [ref=f6e5] [cursor=pointer]:
+      - /url: /
+      - generic [ref=f6e6]: WireUp
+    - link "Projects" [ref=f6e8] [cursor=pointer]:
+      - /url: /projects
+    - generic [ref=f6e11]: Local workspace
+    - link "Back to chat" [ref=f6e13] [cursor=pointer]:
+      - /url: /
+  - status "Loading workspace" [ref=f6e16]:
+    - generic [ref=f6e17]: Loading workspace…

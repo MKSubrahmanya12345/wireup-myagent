@@ -333,3 +333,50 @@ class HostedApp(Base):
     def __repr__(self):
         return f'<HostedApp {self.slug} project={self.project_id}>'
 
+
+class PhysicalPrototype(Base):
+    """Physical/physics prototype derived from a WireUp hardware project."""
+    __tablename__ = 'physical_prototypes'
+
+    id = Column(String(36), primary_key=True, default=lambda: uuid.uuid4().hex)
+    project_id = Column(String(32), ForeignKey('projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = Column(UUID, ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = Column(String(200), nullable=False)
+    template = Column(String(80), nullable=False, default='generic')
+    status = Column(String(32), nullable=False, default='draft')  # draft|ready|running|error
+    manifest = Column(JSONB_SQLITE, nullable=False, default=dict)
+    mappings = Column(JSONB_SQLITE, nullable=False, default=list)
+    scene = Column(JSONB_SQLITE, nullable=False, default=dict)
+    adapter = Column(JSONB_SQLITE, nullable=False, default=dict)
+    metadata_ = Column('metadata', JSONB_SQLITE, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    user = relationship('User')
+    project = relationship('Project')
+    runs = relationship('PrototypeRun', back_populates='prototype', cascade='all, delete-orphan')
+
+    __table_args__ = (
+        Index('ix_physical_prototypes_updated_at', 'updated_at'),
+    )
+
+class PrototypeRun(Base):
+    """A physics/signal-bridge test run for a physical prototype."""
+    __tablename__ = 'prototype_runs'
+
+    id = Column(String(36), primary_key=True, default=lambda: uuid.uuid4().hex)
+    prototype_id = Column(String(36), ForeignKey('physical_prototypes.id', ondelete='CASCADE'), nullable=False, index=True)
+    status = Column(String(32), nullable=False, default='created')  # created|running|passed|failed|error|stopped
+    scenario = Column(JSONB_SQLITE, nullable=False, default=dict)
+    inputs = Column(JSONB_SQLITE, nullable=False, default=dict)
+    observations = Column(JSONB_SQLITE, nullable=False, default=dict)
+    assertions = Column(JSONB_SQLITE, nullable=False, default=list)
+    logs = Column(JSONB_SQLITE, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    prototype = relationship('PhysicalPrototype', back_populates='runs')
+
+    __table_args__ = (
+        Index('ix_prototype_runs_created_at', 'created_at'),
+    )

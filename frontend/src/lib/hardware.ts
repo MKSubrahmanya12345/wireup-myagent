@@ -43,7 +43,7 @@ export type HardwareProjectSummary = Pick<HardwareProject, 'id' | 'name' | 'boar
 export type CatalogComponent = {
   id?: string; type?: string; name: string; category?: string; description?: string; thumbnail?: string; tagName?: string
   pins?: (string | HardwarePin)[]; connectable?: boolean; simulation_supported?: boolean; simulation_boards?: string[]; simulation_scope?: string; spice_model?: string
-  properties?: unknown; defaultValues?: Record<string, unknown>; supported_board?: boolean; schematic_only?: boolean; compile?: boolean; compile_timeout_seconds?: number; simulation?: string; unavailable_reason?: string
+  properties?: unknown; defaultValues?: Record<string, unknown>; supported_board?: boolean; schematic_only?: boolean; compile?: boolean; compile_timeout_seconds?: number; simulation?: string; unavailable_reason?: string; wireup?: boolean
 }
 export type HardwareCommand =
   | 'read_project' | 'search_components' | 'add_component' | 'remove_component' | 'modify_component'

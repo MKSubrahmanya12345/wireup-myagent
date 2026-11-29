@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="170" height="156" viewBox="0 0 170 156">
+  <defs>
+    <linearGradient id="pcb" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123a4d"/>
+      <stop offset="1" stop-color="#071d29"/>
+    </linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3038"/>
+      <stop offset="1" stop-color="#0b0e13"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <!-- Breakout board -->
+  <rect x="8" y="8" width="154" height="140" rx="6" fill="url(#pcb)" stroke="#0e7490" stroke-width="1.2" filter="url(#shadow)"/>
+  <g fill="#0b2230" opacity="0.75">
+    <circle cx="14" cy="14" r="2"/><circle cx="156" cy="14" r="2"/>
+    <circle cx="14" cy="142" r="2"/><circle cx="156" cy="142" r="2"/>
+  </g>
+
+  <!-- Left header -->
+  <rect x="10" y="18" width="12" height="122" rx="2" fill="#101418" stroke="#334155" stroke-width="0.8"/>
+  <g fill="#d4af37" stroke="#8a6d1f" stroke-width="0.5">
+    <circle cx="16" cy="26" r="2.5"/><circle cx="16" cy="44" r="2.5"/>
+    <circle cx="16" cy="62" r="2.5"/><circle cx="16" cy="80" r="2.5"/>
+    <circle cx="16" cy="98" r="2.5"/><circle cx="16" cy="116" r="2.5"/>
+    <circle cx="16" cy="134" r="2.5"/>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="6" fill="#bae6fd">
+    <text x="26" y="28">VM</text><text x="26" y="46">GND</text>
+    <text x="26" y="64">VCC</text><text x="26" y="82">STBY</text>
+    <text x="26" y="100">PWMA</text><text x="26" y="118">AIN1</text>
+    <text x="26" y="136">AIN2</text>
+  </g>
+
+  <!-- Right header -->
+  <rect x="148" y="18" width="12" height="122" rx="2" fill="#101418" stroke="#334155" stroke-width="0.8"/>
+  <g fill="#d4af37" stroke="#8a6d1f" stroke-width="0.5">
+    <circle cx="154" cy="26" r="2.5"/><circle cx="154" cy="44" r="2.5"/>
+    <circle cx="154" cy="62" r="2.5"/><circle cx="154" cy="80" r="2.5"/>
+    <circle cx="154" cy="98" r="2.5"/><circle cx="154" cy="116" r="2.5"/>
+    <circle cx="154" cy="134" r="2.5"/>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="6" fill="#fecdd3" text-anchor="end">
+    <text x="144" y="28">AO1</text><text x="144" y="46">AO2</text>
+    <text x="144" y="64">BO1</text><text x="144" y="82">BO2</text>
+    <text x="144" y="100">BIN1</text><text x="144" y="118">BIN2</text>
+    <text x="144" y="136">PWMB</text>
+  </g>
+
+  <!-- Main driver IC -->
+  <rect x="58" y="44" width="54" height="52" rx="3" fill="url(#chip)" stroke="#6b7280" stroke-width="0.8"/>
+  <text x="85" y="63" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" font-weight="bold" fill="#e5e7eb">TB6612</text>
+  <text x="85" y="73" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.5" fill="#9ca3af">FNG</text>
+  <text x="85" y="85" text-anchor="middle" font-family="Arial, sans-serif" font-size="4.5" fill="#6ee7b7">DUAL H-BRIDGE</text>
+  <g stroke="#9ca3af" stroke-width="0.8">
+    <path d="M58 50 h-5 M58 60 h-5 M58 70 h-5 M58 80 h-5 M58 90 h-5"/>
+    <path d="M112 50 h5 M112 60 h5 M112 70 h5 M112 80 h5 M112 90 h5"/>
+  </g>
+
+  <!-- Supply and bootstrap capacitors -->
+  <g fill="#1e3a8a" stroke="#93c5fd" stroke-width="0.5">
+    <rect x="36" y="48" width="11" height="14" rx="1.5"/>
+    <rect x="36" y="74" width="11" height="14" rx="1.5"/>
+    <rect x="124" y="48" width="11" height="14" rx="1.5"/>
+    <rect x="124" y="74" width="11" height="14" rx="1.5"/>
+  </g>
+  <g fill="#fef08a">
+    <circle cx="41.5" cy="52" r="0.9"/><circle cx="41.5" cy="78" r="0.9"/>
+    <circle cx="129.5" cy="52" r="0.9"/><circle cx="129.5" cy="78" r="0.9"/>
+  </g>
+
+  <!-- Status LED -->
+  <circle cx="85" cy="115" r="3" fill="#4ade80" stroke="#166534" stroke-width="0.6"/>
+  <text x="93" y="118" font-family="Arial, sans-serif" font-size="5" fill="#bbf7d0">STBY</text>
+  <text x="85" y="137" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.5" fill="#67e8f9">1.2A / CH · VM ≤ 12V</text>
+</svg>

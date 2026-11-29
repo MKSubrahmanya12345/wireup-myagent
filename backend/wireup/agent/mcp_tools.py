@@ -45,11 +45,11 @@ from backend.wireup.software.software_verification import (
 
 MAX_SESSIONS = 128
 
-INSTRUCTIONS = """WireUp provides MCP tools for hardware and simulation only.
+INSTRUCTIONS = """WireUp provides MCP tools for hardware, simulation, and physical prototyping.
 
-Two tool sets, nothing else:
+Tool sets:
 - OpenCode native tools (write/edit/terminal, read, grep, glob, web): write ALL code with these, into the project directory under the configured WireUp projects root (~/wireup-projects by default, or WIREUP_PROJECTS_DIR). Never write code through a WireUp tool.
-- WireUp MCP tools (wireup_*): use them only for project selection, board, components, wiring, compile, simulation, serial output and verification.
+- WireUp MCP tools (wireup_*): use them for project selection, board, components, wiring, compile, simulation, serial output, verification, and physical prototyping/physics-sim bridge workflows.
 
 Work as a coordinated team: the build agent may launch canvas, code and verify subagents in parallel for independent scopes, but the build agent owns the final answer and keeps circuit mutations serialized. Loop: think -> write code with OpenCode tools -> run the WireUp compile/simulation/verification tools -> read the result -> fix the code -> repeat until it passes -> report.
 
@@ -349,8 +349,49 @@ class _VerifyFullstackArgs(_ToolArgs):
     probe_paths: list[str] | None = Field(default=None, max_length=6)
 
 
-_SCHEMAS: dict[str, type[BaseModel]] = {
-    'read_project': _EmptyArgs,
+class _PrototypeProjectArgs(_ToolArgs):
+    project_id: str | None = Field(default=None, max_length=64)
+
+
+class _CreatePrototypeArgs(_ToolArgs):
+    project_id: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=200)
+    template: str = Field(default='generic', max_length=80)
+
+
+class _PrototypeIdArgs(_ToolArgs):
+    prototype_id: str = Field(min_length=1, max_length=64)
+
+
+class _UpdatePrototypeArgs(_ToolArgs):
+    prototype_id: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=200)
+    template: str | None = Field(default=None, max_length=80)
+    status: str | None = Field(default=None, max_length=32)
+    mappings: list[dict[str, Any]] | None = None
+    scene: dict[str, Any] | None = None
+    adapter: dict[str, Any] | None = None
+    metadata: dict[str, Any] | None = None
+    test_intents: list[dict[str, Any]] | None = None
+
+
+class _RunPrototypeArgs(_ToolArgs):
+    prototype_id: str = Field(min_length=1, max_length=64)
+    scenario: dict[str, Any] = Field(default_factory=dict)
+    inputs: dict[str, Any] = Field(default_factory=dict)
+    assertions: list[dict[str, Any]] = Field(default_factory=list)
+    adapter_override: dict[str, Any] | None = None
+
+
+class _CompletePrototypeRunArgs(_ToolArgs):
+    prototype_id: str = Field(min_length=1, max_length=64)
+    run_id: str = Field(min_length=1, max_length=64)
+    status: str = Field(default='passed', max_length=32)
+    observations: dict[str, Any] = Field(default_factory=dict)
+    logs: list[dict[str, Any]] = Field(default_factory=list)
+
+
+_SCHEMAS: dict[str, type[BaseModel]] = {    'read_project': _EmptyArgs,
     'search_components': _SearchComponentsArgs,
     'search_example_requirements': _SearchExamplesArgs,
     'get_example_reference': _ExampleRefArgs,
@@ -397,8 +438,19 @@ _SCHEMAS: dict[str, type[BaseModel]] = {
     'verify_fullstack': _VerifyFullstackArgs,
     'publish_hosted_app': _PublishHostedAppArgs,
     'calculator': _CalculatorArgs,
+    'list_prototype_templates': _EmptyArgs,
+    'export_prototype_manifest': _PrototypeProjectArgs,
+    'list_physical_prototypes': _PrototypeProjectArgs,
+    'create_physical_prototype': _CreatePrototypeArgs,
+    'read_physical_prototype': _PrototypeIdArgs,
+    'update_physical_prototype': _UpdatePrototypeArgs,
+    'refresh_prototype_manifest': _PrototypeIdArgs,
+    'suggest_prototype_mappings': _PrototypeIdArgs,
+    'delete_physical_prototype': _PrototypeIdArgs,
+    'run_physical_prototype': _RunPrototypeArgs,
+    'complete_prototype_run': _CompletePrototypeRunArgs,
+    'list_prototype_runs': _PrototypeIdArgs,
 }
-
 _DESCRIPTIONS: dict[str, str] = {
     'read_project': 'Read the selected project board, revision, placed components, wires, and firmware metadata.',
     'search_components': 'Search the hardware component catalog for exact component types, pins, and default properties.',
@@ -447,8 +499,19 @@ _DESCRIPTIONS: dict[str, str] = {
     'verify_fullstack': 'Boot/reload the project inside the WireUp Software Box, check contract alignment, probe live HTTP routes, and inspect server logs + browser JS diagnostics.',
     'publish_hosted_app': 'Bundle and publish the companion web + Software Box app (plus optional compiled `.hex` for 1-click browser WebSerial flashing) to a live `/apps/<slug>` URL. Returns `app_url`, the absolute public link — hand it to the user.',
     'calculator': 'Evaluate a mathematical electronics expression (Ohm’s law, RC constants, voltage dividers).',
+    'list_prototype_templates': 'List available physical-prototype templates (generic, RC car, robot arm, etc.) for physics simulation planning.',
+    'export_prototype_manifest': 'Export a sim-agnostic physical prototype manifest from a WireUp project (components, wires, signals, firmware hash, test intents).',
+    'list_physical_prototypes': 'List physical prototypes owned by the current user, optionally filtered by project_id.',
+    'create_physical_prototype': 'Create a physical prototype from a WireUp project and template. Returns manifest, mappings, scene, and adapter config.',
+    'read_physical_prototype': 'Read a physical prototype including manifest, signal mappings, scene config, adapter config, and metadata.',
+    'update_physical_prototype': 'Update a physical prototype name/template/status/mappings/scene/adapter/metadata/test intents.',
+    'refresh_prototype_manifest': 'Rebuild a physical prototype manifest from the latest WireUp project revision.',
+    'suggest_prototype_mappings': 'Suggest signal-to-physical-target mappings for a prototype based on its template and inferred signals.',
+    'delete_physical_prototype': 'Delete a physical prototype and its run history.',
+    'run_physical_prototype': 'Run a physical prototype scenario. Mock adapter executes locally; external adapters return a bridge contract with expected callback for Velxio/Webots/Gazebo/custom runtimes.',
+    'complete_prototype_run': 'Report completion for an externally executed prototype run (bridge callback).',
+    'list_prototype_runs': 'List run history for a physical prototype.',
 }
-
 TOOL_NAMES: tuple[str, ...] = tuple(_SCHEMAS.keys())
 
 _MUTATIONS = frozenset({
@@ -860,9 +923,20 @@ class MCPToolRuntime:
             'search_libraries',
             'list_libraries',
             'install_library',
+            'list_prototype_templates',
+            'export_prototype_manifest',
+            'list_physical_prototypes',
+            'create_physical_prototype',
+            'read_physical_prototype',
+            'update_physical_prototype',
+            'refresh_prototype_manifest',
+            'suggest_prototype_mappings',
+            'delete_physical_prototype',
+            'run_physical_prototype',
+            'complete_prototype_run',
+            'list_prototype_runs',
         ) and not self.project_id:
             raise ValueError('Select or create a project before using this tool.')
-
         if name == 'search_components':
             found = self.service.catalog.search(args.get('query', ''), args.get('limit', 20))
             return {
@@ -870,7 +944,8 @@ class MCPToolRuntime:
                     {
                         key: value for key, value in item.items()
                         if key in ('id', 'name', 'category', 'pins', 'defaultValues',
-                                   'properties', 'connectable', 'supported_board')
+                                   'properties', 'connectable', 'supported_board',
+                                   'wireup')
                     }
                     for item in found.get('components', [])[:12]
                 ],
@@ -957,9 +1032,55 @@ class MCPToolRuntime:
                     res.pop('error', None)
             return res
 
+        if name in {
+            'list_prototype_templates', 'export_prototype_manifest', 'list_physical_prototypes',
+            'create_physical_prototype', 'read_physical_prototype', 'update_physical_prototype',
+            'refresh_prototype_manifest', 'suggest_prototype_mappings', 'delete_physical_prototype',
+            'run_physical_prototype', 'complete_prototype_run', 'list_prototype_runs',
+        }:
+            from backend.wireup.prototype import service as prototype_service
+            user_id = self.owner_id or await self._resolve_owner_id()
+            if not user_id:
+                # dev fallback: first active user
+                from sqlalchemy import select
+                from backend.wireup.core.database import AsyncSessionLocal
+                from backend.wireup.core.db_models import User
+                async with AsyncSessionLocal() as db:
+                    row = (await db.execute(select(User).where(User.is_active == True).order_by(User.created_at.asc()))).scalars().first()  # noqa: E712
+                    user_id = str(row.id) if row else None
+            if not user_id:
+                raise ValueError('A user account is required for prototype tools. Login/create a user first.')
+            if name == 'list_prototype_templates':
+                return {'templates': prototype_service.list_templates()}
+            if name == 'export_prototype_manifest':
+                pid = args.get('project_id') or self.project_id
+                if not pid:
+                    raise ValueError('Provide project_id or select a project first.')
+                return await prototype_service.build_manifest(pid, user_id)
+            if name == 'list_physical_prototypes':
+                return {'prototypes': await prototype_service.list_prototypes(user_id, args.get('project_id') or self.project_id)}
+            if name == 'create_physical_prototype':
+                return await prototype_service.create_prototype(args['project_id'], user_id, args.get('name'), args.get('template', 'generic'))
+            if name == 'read_physical_prototype':
+                return await prototype_service.get_prototype(args['prototype_id'], user_id)
+            if name == 'update_physical_prototype':
+                patch = {k: v for k, v in args.items() if k != 'prototype_id'}
+                return await prototype_service.update_prototype(args['prototype_id'], user_id, patch)
+            if name == 'refresh_prototype_manifest':
+                return await prototype_service.refresh_manifest(args['prototype_id'], user_id)
+            if name == 'suggest_prototype_mappings':
+                return await prototype_service.suggest_mappings_for_prototype(args['prototype_id'], user_id)
+            if name == 'delete_physical_prototype':
+                return await prototype_service.delete_prototype(args['prototype_id'], user_id)
+            if name == 'run_physical_prototype':
+                return await prototype_service.create_run(args['prototype_id'], user_id, args.get('scenario', {}), args.get('inputs', {}), args.get('assertions', []), args.get('adapter_override'))
+            if name == 'complete_prototype_run':
+                return await prototype_service.complete_run(args['prototype_id'], args['run_id'], user_id, args.get('status', 'passed'), args.get('observations', {}), args.get('logs', []))
+            if name == 'list_prototype_runs':
+                return {'runs': await prototype_service.list_runs(args['prototype_id'], user_id)}
+
         if name in _READ_FIRST and not self.project_read:
             raise ValueError('Call read_project first so you have the latest project state and revision.')
-
         if name == 'analyze_preflight':
             project = self.service.get_project(self.project_id)
             return analyze_preflight(project)

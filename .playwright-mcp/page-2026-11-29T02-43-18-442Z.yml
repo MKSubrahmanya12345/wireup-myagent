@@ -1,0 +1,836 @@
+- main [ref=f5e11]:
+  - generic [ref=f5e12]:
+    - link "WireUp home" [ref=f5e13] [cursor=pointer]:
+      - /url: /
+      - generic [ref=f5e14]: WireUp
+    - link "Projects" [ref=f5e16] [cursor=pointer]:
+      - /url: /projects
+    - generic [ref=f5e21]: Hi
+    - generic [ref=f5e22]: esp32-s3
+    - generic [ref=f5e23]: Local workspace
+    - link "Back to chat" [ref=f5e25] [cursor=pointer]:
+      - /url: /
+  - generic [ref=f5e28]:
+    - separator "Resize catalog column" [ref=f5e29]
+    - separator "Resize file viewer" [ref=f5e30]
+    - complementary [ref=f5e31]:
+      - generic [ref=f5e32]:
+        - generic [ref=f5e33]:
+          - text: Components
+          - generic [ref=f5e37]: "1"
+          - button "Close catalog and files" [ref=f5e38] [cursor=pointer]
+        - textbox "Search components" [ref=f5e46]:
+          - /placeholder: Search catalog…
+        - generic [ref=f5e47]:
+          - group [ref=f5e48]:
+            - generic "sensor 1" [ref=f5e49] [cursor=pointer]:
+              - text: sensor
+              - generic [ref=f5e50]: "1"
+            - button "Add BMP280 (Pressure + Temp) sensor" [ref=f5e54] [cursor=pointer]:
+              - strong [ref=f5e56]: BMP280 (Pressure + Temp)
+              - generic [ref=f5e57]: 4 verified pins · simulation not integrated
+          - group [ref=f5e59]:
+            - generic "electromech 3" [ref=f5e60] [cursor=pointer]:
+              - text: electromech
+              - generic [ref=f5e61]: "3"
+            - generic [ref=f5e64]:
+              - button "Add L293D (Dual H-Bridge Motor Driver) electromech" [ref=f5e65] [cursor=pointer]:
+                - strong [ref=f5e67]: L293D (Dual H-Bridge Motor Driver)
+                - generic [ref=f5e68]: 16 verified pins · simulation not integrated
+              - button "Add Relay (SPDT) electromech" [ref=f5e70] [cursor=pointer]:
+                - strong [ref=f5e72]: Relay (SPDT)
+                - generic [ref=f5e73]: 5 verified pins · simulation not integrated
+              - button "Add TB6612FNG Dual Motor Driver electromech" [ref=f5e75] [cursor=pointer]:
+                - strong [ref=f5e77]: TB6612FNG Dual Motor Driver
+                - generic [ref=f5e78]: 14 verified pins · simulation not integrated
+          - group [ref=f5e80]:
+            - generic "Microcontrollers 7" [ref=f5e81] [cursor=pointer]:
+              - text: Microcontrollers
+              - generic [ref=f5e82]: "7"
+            - generic [ref=f5e85]:
+              - button "Add Arduino Uno boards" [ref=f5e86] [cursor=pointer]:
+                - strong [ref=f5e88]: Arduino Uno
+                - generic [ref=f5e89]: Browser simulation
+              - button "Add Arduino Nano (ATmega328P) boards" [ref=f5e91] [cursor=pointer]:
+                - strong [ref=f5e93]: Arduino Nano (ATmega328P)
+                - generic [ref=f5e94]: Browser simulation
+              - button "Add Arduino Mega 2560 boards" [ref=f5e96] [cursor=pointer]:
+                - strong [ref=f5e98]: Arduino Mega 2560
+                - generic [ref=f5e99]: Browser simulation
+              - button "Add ESP32 DevKit V1 boards" [ref=f5e101] [cursor=pointer]:
+                - strong [ref=f5e103]: ESP32 DevKit V1
+                - generic [ref=f5e104]: Compile · emulator setup needed
+              - button "Add ESP32 DevKit C V4 boards" [ref=f5e106] [cursor=pointer]:
+                - strong [ref=f5e108]: ESP32 DevKit C V4
+                - generic [ref=f5e109]: Compile · emulator setup needed
+              - button "Add ESP32-S3 DevKitC-1 boards" [disabled] [ref=f5e111]:
+                - strong [ref=f5e113]: ESP32-S3 DevKitC-1
+                - generic [ref=f5e114]: Browser simulation
+              - button "Add ESP32-C3 DevKitM-1 boards" [ref=f5e116] [cursor=pointer]:
+                - strong [ref=f5e118]: ESP32-C3 DevKitM-1
+                - generic [ref=f5e119]: Browser simulation
+          - group [ref=f5e121]:
+            - generic "Inputs 6" [ref=f5e122] [cursor=pointer]:
+              - text: Inputs
+              - generic [ref=f5e123]: "6"
+            - generic [ref=f5e126]:
+              - button "Add DIP Switch 8 input" [ref=f5e127] [cursor=pointer]:
+                - strong [ref=f5e129]: DIP Switch 8
+                - generic [ref=f5e130]: 16 verified pins · simulation not integrated
+              - button "Add KY-040 Rotary Encoder input" [ref=f5e132] [cursor=pointer]:
+                - strong [ref=f5e134]: KY-040 Rotary Encoder
+                - generic [ref=f5e135]: 5 verified pins · simulation not integrated
+              - button "Add Membrane Keypad input" [ref=f5e137] [cursor=pointer]:
+                - strong [ref=f5e139]: Membrane Keypad
+                - generic [ref=f5e140]: 8 verified pins · simulation not integrated
+              - button "Add Potentiometer input" [ref=f5e142] [cursor=pointer]:
+                - strong [ref=f5e144]: Potentiometer
+                - generic [ref=f5e145]: 3 verified pins · simulation not integrated
+              - button "Add Pushbutton input" [ref=f5e147] [cursor=pointer]:
+                - strong [ref=f5e149]: Pushbutton
+                - generic [ref=f5e150]: 4 verified pins · simulation not integrated
+              - button "Add Slide Switch input" [ref=f5e152] [cursor=pointer]:
+                - strong [ref=f5e154]: Slide Switch
+                - generic [ref=f5e155]: 3 verified pins · simulation not integrated
+          - group [ref=f5e157]:
+            - generic "Outputs 5" [ref=f5e158] [cursor=pointer]:
+              - text: Outputs
+              - generic [ref=f5e159]: "5"
+            - generic [ref=f5e162]:
+              - button "Add Buzzer output" [ref=f5e163] [cursor=pointer]:
+                - strong [ref=f5e165]: Buzzer
+                - generic [ref=f5e166]: 2 verified pins · simulation not integrated
+              - button "Add LED output" [ref=f5e168] [cursor=pointer]:
+                - strong [ref=f5e170]: LED
+                - generic [ref=f5e171]: 2 verified pins · simulation not integrated
+              - button "Add Led Bar Graph output" [ref=f5e173] [cursor=pointer]:
+                - strong [ref=f5e175]: Led Bar Graph
+                - generic [ref=f5e176]: 20 verified pins · simulation not integrated
+              - button "Add Neopixel output" [ref=f5e178] [cursor=pointer]:
+                - strong [ref=f5e180]: Neopixel
+                - generic [ref=f5e181]: 4 verified pins · simulation not integrated
+              - button "Add RGB Led output" [ref=f5e183] [cursor=pointer]:
+                - strong [ref=f5e185]: RGB Led
+                - generic [ref=f5e186]: 4 verified pins · simulation not integrated
+          - group [ref=f5e188]:
+            - generic "Sensors 9" [ref=f5e189] [cursor=pointer]:
+              - text: Sensors
+              - generic [ref=f5e190]: "9"
+            - generic [ref=f5e193]:
+              - button "Add DHT22 sensors" [ref=f5e194] [cursor=pointer]:
+                - strong [ref=f5e196]: DHT22
+                - generic [ref=f5e197]: 4 verified pins · simulation not integrated
+              - button "Add GPS NEO-6M sensors" [ref=f5e199] [cursor=pointer]:
+                - strong [ref=f5e201]: GPS NEO-6M
+                - generic [ref=f5e202]: 4 verified pins · simulation not integrated
+              - button "Add HC-SR04 sensors" [ref=f5e204] [cursor=pointer]:
+                - strong [ref=f5e206]: HC-SR04
+                - generic [ref=f5e207]: 4 verified pins · simulation not integrated
+              - button "Add Heart Beat Sensor sensors" [ref=f5e209] [cursor=pointer]:
+                - strong [ref=f5e211]: Heart Beat Sensor
+                - generic [ref=f5e212]: 3 verified pins · simulation not integrated
+              - button "Add MPU6050 sensors" [ref=f5e214] [cursor=pointer]:
+                - strong [ref=f5e216]: MPU6050
+                - generic [ref=f5e217]: 8 verified pins · simulation not integrated
+              - button "Add NTC Temperature Sensor sensors" [ref=f5e219] [cursor=pointer]:
+                - strong [ref=f5e221]: NTC Temperature Sensor
+                - generic [ref=f5e222]: 3 verified pins · simulation not integrated
+              - button "Add PIR Motion Sensor sensors" [ref=f5e224] [cursor=pointer]:
+                - strong [ref=f5e226]: PIR Motion Sensor
+                - generic [ref=f5e227]: 3 verified pins · simulation not integrated
+              - button "Add Photodiode sensors" [ref=f5e229] [cursor=pointer]:
+                - strong [ref=f5e231]: Photodiode
+                - generic [ref=f5e232]: 2 verified pins · simulation not integrated
+              - button "Add Photoresistor Sensor sensors" [ref=f5e234] [cursor=pointer]:
+                - strong [ref=f5e236]: Photoresistor Sensor
+                - generic [ref=f5e237]: 4 verified pins · simulation not integrated
+          - group [ref=f5e239]:
+            - generic "Displays 15" [ref=f5e240] [cursor=pointer]:
+              - text: Displays
+              - generic [ref=f5e241]: "15"
+            - generic [ref=f5e244]:
+              - button "Add ILI9341 displays" [ref=f5e245] [cursor=pointer]:
+                - strong [ref=f5e247]: ILI9341
+                - generic [ref=f5e248]: 9 verified pins · simulation not integrated
+              - button "Add LCD 16x2 (I2C) displays" [ref=f5e250] [cursor=pointer]:
+                - strong [ref=f5e252]: LCD 16x2 (I2C)
+                - generic [ref=f5e253]: 4 verified pins · simulation not integrated
+              - button "Add LCD 20x4 (I2C) displays" [ref=f5e255] [cursor=pointer]:
+                - strong [ref=f5e257]: LCD 20x4 (I2C)
+                - generic [ref=f5e258]: 4 verified pins · simulation not integrated
+              - button "Add LCD1602 displays" [ref=f5e260] [cursor=pointer]:
+                - strong [ref=f5e262]: LCD1602
+                - generic [ref=f5e263]: 16 verified pins · simulation not integrated
+              - button "Add LCD2004 displays" [ref=f5e265] [cursor=pointer]:
+                - strong [ref=f5e267]: LCD2004
+                - generic [ref=f5e268]: 16 verified pins · simulation not integrated
+              - button "Add SSD1306 OLED displays" [ref=f5e270] [cursor=pointer]:
+                - strong [ref=f5e272]: SSD1306 OLED
+                - generic [ref=f5e273]: Guest framebuffer simulation
+              - button "Add SSD1306 OLED (I2C, 4-pin) displays" [ref=f5e275] [cursor=pointer]:
+                - strong [ref=f5e277]: SSD1306 OLED (I2C, 4-pin)
+                - generic [ref=f5e278]: Guest framebuffer simulation
+              - button "Add ePaper 1.54\" (200×200, B/W) displays" [ref=f5e280] [cursor=pointer]:
+                - strong [ref=f5e282]: ePaper 1.54" (200×200, B/W)
+                - generic [ref=f5e283]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.13\" (250×122, B/W) displays" [ref=f5e285] [cursor=pointer]:
+                - strong [ref=f5e287]: ePaper 2.13" (250×122, B/W)
+                - generic [ref=f5e288]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.13\" (250×122, B/W/Red) displays" [ref=f5e290] [cursor=pointer]:
+                - strong [ref=f5e292]: ePaper 2.13" (250×122, B/W/Red)
+                - generic [ref=f5e293]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.9\" (296×128, B/W) displays" [ref=f5e295] [cursor=pointer]:
+                - strong [ref=f5e297]: ePaper 2.9" (296×128, B/W)
+                - generic [ref=f5e298]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 2.9\" (296×128, B/W/Red) displays" [ref=f5e300] [cursor=pointer]:
+                - strong [ref=f5e302]: ePaper 2.9" (296×128, B/W/Red)
+                - generic [ref=f5e303]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 4.2\" (400×300, B/W) displays" [ref=f5e305] [cursor=pointer]:
+                - strong [ref=f5e307]: ePaper 4.2" (400×300, B/W)
+                - generic [ref=f5e308]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 5.65\" (600×448, ACeP 7-colour) displays" [ref=f5e310] [cursor=pointer]:
+                - strong [ref=f5e312]: ePaper 5.65" (600×448, ACeP 7-colour)
+                - generic [ref=f5e313]: 8 verified pins · simulation not integrated
+              - button "Add ePaper 7.5\" (800×480, B/W) displays" [ref=f5e315] [cursor=pointer]:
+                - strong [ref=f5e317]: ePaper 7.5" (800×480, B/W)
+                - generic [ref=f5e318]: 8 verified pins · simulation not integrated
+          - group [ref=f5e320]:
+            - generic "Passives 37" [ref=f5e321] [cursor=pointer]:
+              - text: Passives
+              - generic [ref=f5e322]: "37"
+            - generic [ref=f5e325]:
+              - button "Add Breadboard (full) passive" [ref=f5e326] [cursor=pointer]:
+                - strong [ref=f5e328]: Breadboard (full)
+                - generic [ref=f5e329]: 830 verified pins · simulation not integrated
+              - button "Add Breadboard Mini passive" [ref=f5e331] [cursor=pointer]:
+                - strong [ref=f5e333]: Breadboard Mini
+                - generic [ref=f5e334]: 170 verified pins · simulation not integrated
+              - button "Add Cap. 1 nF passive" [ref=f5e336] [cursor=pointer]:
+                - strong [ref=f5e338]: Cap. 1 nF
+                - generic [ref=f5e339]: Electrical model · DC / transient
+              - button "Add Cap. 1 µF passive" [ref=f5e341] [cursor=pointer]:
+                - strong [ref=f5e343]: Cap. 1 µF
+                - generic [ref=f5e344]: Electrical model · DC / transient
+              - button "Add Cap. 10 nF passive" [ref=f5e346] [cursor=pointer]:
+                - strong [ref=f5e348]: Cap. 10 nF
+                - generic [ref=f5e349]: Electrical model · DC / transient
+              - button "Add Cap. 10 pF passive" [ref=f5e351] [cursor=pointer]:
+                - strong [ref=f5e353]: Cap. 10 pF
+                - generic [ref=f5e354]: Electrical model · DC / transient
+              - button "Add Cap. 100 nF passive" [ref=f5e356] [cursor=pointer]:
+                - strong [ref=f5e358]: Cap. 100 nF
+                - generic [ref=f5e359]: Electrical model · DC / transient
+              - button "Add Cap. 100 pF passive" [ref=f5e361] [cursor=pointer]:
+                - strong [ref=f5e363]: Cap. 100 pF
+                - generic [ref=f5e364]: Electrical model · DC / transient
+              - button "Add Cap. 22 pF passive" [ref=f5e366] [cursor=pointer]:
+                - strong [ref=f5e368]: Cap. 22 pF
+                - generic [ref=f5e369]: Electrical model · DC / transient
+              - button "Add Cap. ceramic (custom) passive" [ref=f5e371] [cursor=pointer]:
+                - strong [ref=f5e373]: Cap. ceramic (custom)
+                - generic [ref=f5e374]: Electrical model · DC / transient
+              - button "Add Electrolytic 1 µF passive" [ref=f5e376] [cursor=pointer]:
+                - strong [ref=f5e378]: Electrolytic 1 µF
+                - generic [ref=f5e379]: Electrical model · DC / transient
+              - button "Add Electrolytic 10 µF passive" [ref=f5e381] [cursor=pointer]:
+                - strong [ref=f5e383]: Electrolytic 10 µF
+                - generic [ref=f5e384]: Electrical model · DC / transient
+              - button "Add Electrolytic 100 µF passive" [ref=f5e386] [cursor=pointer]:
+                - strong [ref=f5e388]: Electrolytic 100 µF
+                - generic [ref=f5e389]: Electrical model · DC / transient
+              - button "Add Electrolytic 1000 µF passive" [ref=f5e391] [cursor=pointer]:
+                - strong [ref=f5e393]: Electrolytic 1000 µF
+                - generic [ref=f5e394]: Electrical model · DC / transient
+              - button "Add Electrolytic 47 µF passive" [ref=f5e396] [cursor=pointer]:
+                - strong [ref=f5e398]: Electrolytic 47 µF
+                - generic [ref=f5e399]: Electrical model · DC / transient
+              - button "Add Electrolytic 470 µF passive" [ref=f5e401] [cursor=pointer]:
+                - strong [ref=f5e403]: Electrolytic 470 µF
+                - generic [ref=f5e404]: Electrical model · DC / transient
+              - button "Add Electrolytic Cap. (custom) passive" [ref=f5e406] [cursor=pointer]:
+                - strong [ref=f5e408]: Electrolytic Cap. (custom)
+                - generic [ref=f5e409]: 2 verified pins · simulation not integrated
+              - button "Add Franzininho passive" [ref=f5e411] [cursor=pointer]:
+                - strong [ref=f5e413]: Franzininho
+                - generic [ref=f5e414]: 11 verified pins · simulation not integrated
+              - button "Add IR Receiver passive" [ref=f5e416] [cursor=pointer]:
+                - strong [ref=f5e418]: IR Receiver
+                - generic [ref=f5e419]: 3 verified pins · simulation not integrated
+              - button "Add IR Remote passive" [ref=f5e421] [cursor=pointer]:
+                - strong [ref=f5e423]: IR Remote
+                - generic [ref=f5e424]: Placement only
+              - button "Add Inductor (custom) passive" [ref=f5e426] [cursor=pointer]:
+                - strong [ref=f5e428]: Inductor (custom)
+                - generic [ref=f5e429]: Electrical model · DC / transient
+              - button "Add Inductor 1 mH passive" [ref=f5e431] [cursor=pointer]:
+                - strong [ref=f5e433]: Inductor 1 mH
+                - generic [ref=f5e434]: Electrical model · DC / transient
+              - button "Add Inductor 10 mH passive" [ref=f5e436] [cursor=pointer]:
+                - strong [ref=f5e438]: Inductor 10 mH
+                - generic [ref=f5e439]: Electrical model · DC / transient
+              - button "Add Inductor 100 µH passive" [ref=f5e441] [cursor=pointer]:
+                - strong [ref=f5e443]: Inductor 100 µH
+                - generic [ref=f5e444]: Electrical model · DC / transient
+              - button "Add Junction passive" [ref=f5e446] [cursor=pointer]:
+                - strong [ref=f5e448]: Junction
+                - generic [ref=f5e449]: 1 verified pins · simulation not integrated
+              - button "Add Resistor (custom) passive" [ref=f5e451] [cursor=pointer]:
+                - strong [ref=f5e453]: Resistor (custom)
+                - generic [ref=f5e454]: Electrical model · DC / transient
+              - button "Add Resistor 1 MΩ passive" [ref=f5e456] [cursor=pointer]:
+                - strong [ref=f5e458]: Resistor 1 MΩ
+                - generic [ref=f5e459]: Electrical model · DC / transient
+              - button "Add Resistor 1 kΩ passive" [ref=f5e461] [cursor=pointer]:
+                - strong [ref=f5e463]: Resistor 1 kΩ
+                - generic [ref=f5e464]: Electrical model · DC / transient
+              - button "Add Resistor 10 kΩ passive" [ref=f5e466] [cursor=pointer]:
+                - strong [ref=f5e468]: Resistor 10 kΩ
+                - generic [ref=f5e469]: Electrical model · DC / transient
+              - button "Add Resistor 100 kΩ passive" [ref=f5e471] [cursor=pointer]:
+                - strong [ref=f5e473]: Resistor 100 kΩ
+                - generic [ref=f5e474]: Electrical model · DC / transient
+              - button "Add Resistor 2.2 kΩ passive" [ref=f5e476] [cursor=pointer]:
+                - strong [ref=f5e478]: Resistor 2.2 kΩ
+                - generic [ref=f5e479]: Electrical model · DC / transient
+              - button "Add Resistor 22 kΩ passive" [ref=f5e481] [cursor=pointer]:
+                - strong [ref=f5e483]: Resistor 22 kΩ
+                - generic [ref=f5e484]: Electrical model · DC / transient
+              - button "Add Resistor 220 Ω passive" [ref=f5e486] [cursor=pointer]:
+                - strong [ref=f5e488]: Resistor 220 Ω
+                - generic [ref=f5e489]: Electrical model · DC / transient
+              - button "Add Resistor 330 Ω passive" [ref=f5e491] [cursor=pointer]:
+                - strong [ref=f5e493]: Resistor 330 Ω
+                - generic [ref=f5e494]: Electrical model · DC / transient
+              - button "Add Resistor 4.7 kΩ passive" [ref=f5e496] [cursor=pointer]:
+                - strong [ref=f5e498]: Resistor 4.7 kΩ
+                - generic [ref=f5e499]: Electrical model · DC / transient
+              - button "Add Resistor 47 kΩ passive" [ref=f5e501] [cursor=pointer]:
+                - strong [ref=f5e503]: Resistor 47 kΩ
+                - generic [ref=f5e504]: Electrical model · DC / transient
+              - button "Add Resistor 470 Ω passive" [ref=f5e506] [cursor=pointer]:
+                - strong [ref=f5e508]: Resistor 470 Ω
+                - generic [ref=f5e509]: Electrical model · DC / transient
+          - group [ref=f5e511]:
+            - generic "Analog 40" [ref=f5e512] [cursor=pointer]:
+              - text: Analog
+              - generic [ref=f5e513]: "40"
+            - generic [ref=f5e516]:
+              - button "Add 1N4007 (1 kV Rectifier) analog" [ref=f5e517] [cursor=pointer]:
+                - strong [ref=f5e519]: 1N4007 (1 kV Rectifier)
+                - generic [ref=f5e520]: 2 verified pins · simulation not integrated
+              - button "Add 1N4148 (Small-Signal Diode) analog" [ref=f5e522] [cursor=pointer]:
+                - strong [ref=f5e524]: 1N4148 (Small-Signal Diode)
+                - generic [ref=f5e525]: 2 verified pins · simulation not integrated
+              - button "Add 1N4733 (5.1 V Zener) analog" [ref=f5e527] [cursor=pointer]:
+                - strong [ref=f5e529]: 1N4733 (5.1 V Zener)
+                - generic [ref=f5e530]: 2 verified pins · simulation not integrated
+              - button "Add 1N5817 (Schottky 20V) analog" [ref=f5e532] [cursor=pointer]:
+                - strong [ref=f5e534]: 1N5817 (Schottky 20V)
+                - generic [ref=f5e535]: 2 verified pins · simulation not integrated
+              - button "Add 1N5819 (Schottky 40V) analog" [ref=f5e537] [cursor=pointer]:
+                - strong [ref=f5e539]: 1N5819 (Schottky 40V)
+                - generic [ref=f5e540]: 2 verified pins · simulation not integrated
+              - button "Add 2N2222 (NPN BJT) analog" [ref=f5e542] [cursor=pointer]:
+                - strong [ref=f5e544]: 2N2222 (NPN BJT)
+                - generic [ref=f5e545]: 3 verified pins · simulation not integrated
+              - button "Add 2N3055 (NPN Power BJT) analog" [ref=f5e547] [cursor=pointer]:
+                - strong [ref=f5e549]: 2N3055 (NPN Power BJT)
+                - generic [ref=f5e550]: 3 verified pins · simulation not integrated
+              - button "Add 2N3906 (PNP BJT) analog" [ref=f5e552] [cursor=pointer]:
+                - strong [ref=f5e554]: 2N3906 (PNP BJT)
+                - generic [ref=f5e555]: 3 verified pins · simulation not integrated
+              - button "Add 2N7000 (N-MOSFET) analog" [ref=f5e557] [cursor=pointer]:
+                - strong [ref=f5e559]: 2N7000 (N-MOSFET)
+                - generic [ref=f5e560]: 3 verified pins · simulation not integrated
+              - button "Add 2S LiPo Battery (7.4V) analog" [ref=f5e562] [cursor=pointer]:
+                - strong [ref=f5e564]: 2S LiPo Battery (7.4V)
+                - generic [ref=f5e565]: 2 verified pins · simulation not integrated
+              - button "Add 4N25 (Optocoupler) analog" [ref=f5e567] [cursor=pointer]:
+                - strong [ref=f5e569]: 4N25 (Optocoupler)
+                - generic [ref=f5e570]: 4 verified pins · simulation not integrated
+              - button "Add 5V Buck Converter (Step-Down) analog" [ref=f5e572] [cursor=pointer]:
+                - strong [ref=f5e574]: 5V Buck Converter (Step-Down)
+                - generic [ref=f5e575]: 3 verified pins · simulation not integrated
+              - button "Add 7805 (+5V Linear Regulator) analog" [ref=f5e577] [cursor=pointer]:
+                - strong [ref=f5e579]: 7805 (+5V Linear Regulator)
+                - generic [ref=f5e580]: 3 verified pins · simulation not integrated
+              - button "Add 7812 (+12V Linear Regulator) analog" [ref=f5e582] [cursor=pointer]:
+                - strong [ref=f5e584]: 7812 (+12V Linear Regulator)
+                - generic [ref=f5e585]: 3 verified pins · simulation not integrated
+              - button "Add 7905 (−5V Linear Regulator) analog" [ref=f5e587] [cursor=pointer]:
+                - strong [ref=f5e589]: 7905 (−5V Linear Regulator)
+                - generic [ref=f5e590]: 3 verified pins · simulation not integrated
+              - button "Add 9V Battery analog" [ref=f5e592] [cursor=pointer]:
+                - strong [ref=f5e594]: 9V Battery
+                - generic [ref=f5e595]: 2 verified pins · simulation not integrated
+              - button "Add AA Battery (1.5V) analog" [ref=f5e597] [cursor=pointer]:
+                - strong [ref=f5e599]: AA Battery (1.5V)
+                - generic [ref=f5e600]: 2 verified pins · simulation not integrated
+              - button "Add AC Voltage Source analog" [ref=f5e602] [cursor=pointer]:
+                - strong [ref=f5e604]: AC Voltage Source
+                - generic [ref=f5e605]: Electrical model · DC / transient
+              - button "Add BC547 (NPN BJT) analog" [ref=f5e607] [cursor=pointer]:
+                - strong [ref=f5e609]: BC547 (NPN BJT)
+                - generic [ref=f5e610]: 3 verified pins · simulation not integrated
+              - button "Add BC557 (PNP BJT) analog" [ref=f5e612] [cursor=pointer]:
+                - strong [ref=f5e614]: BC557 (PNP BJT)
+                - generic [ref=f5e615]: 3 verified pins · simulation not integrated
+              - button "Add Coin Cell (CR2032, 3V) analog" [ref=f5e617] [cursor=pointer]:
+                - strong [ref=f5e619]: Coin Cell (CR2032, 3V)
+                - generic [ref=f5e620]: 2 verified pins · simulation not integrated
+              - button "Add DC Current Source analog" [ref=f5e622] [cursor=pointer]:
+                - strong [ref=f5e624]: DC Current Source
+                - generic [ref=f5e625]: Electrical model · DC / transient
+              - button "Add DC Voltage Source analog" [ref=f5e627] [cursor=pointer]:
+                - strong [ref=f5e629]: DC Voltage Source
+                - generic [ref=f5e630]: Electrical model · DC / transient
+              - button "Add Diode (generic) analog" [ref=f5e632] [cursor=pointer]:
+                - strong [ref=f5e634]: Diode (generic)
+                - generic [ref=f5e635]: 2 verified pins · simulation not integrated
+              - button "Add FQP27P06 (P-MOSFET) analog" [ref=f5e637] [cursor=pointer]:
+                - strong [ref=f5e639]: FQP27P06 (P-MOSFET)
+                - generic [ref=f5e640]: 3 verified pins · simulation not integrated
+              - button "Add IRF540 (N-MOSFET Power) analog" [ref=f5e642] [cursor=pointer]:
+                - strong [ref=f5e644]: IRF540 (N-MOSFET Power)
+                - generic [ref=f5e645]: 3 verified pins · simulation not integrated
+              - button "Add IRF9540 (P-MOSFET) analog" [ref=f5e647] [cursor=pointer]:
+                - strong [ref=f5e649]: IRF9540 (P-MOSFET)
+                - generic [ref=f5e650]: 3 verified pins · simulation not integrated
+              - button "Add Ideal Op-Amp analog" [ref=f5e652] [cursor=pointer]:
+                - strong [ref=f5e654]: Ideal Op-Amp
+                - generic [ref=f5e655]: 3 verified pins · simulation not integrated
+              - button "Add LM317 (Adjustable Linear Regulator) analog" [ref=f5e657] [cursor=pointer]:
+                - strong [ref=f5e659]: LM317 (Adjustable Linear Regulator)
+                - generic [ref=f5e660]: 3 verified pins · simulation not integrated
+              - button "Add LM324 (Quad Op-Amp) analog" [ref=f5e662] [cursor=pointer]:
+                - strong [ref=f5e664]: LM324 (Quad Op-Amp)
+                - generic [ref=f5e665]: 3 verified pins · simulation not integrated
+              - button "Add LM358 (Dual Op-Amp) analog" [ref=f5e667] [cursor=pointer]:
+                - strong [ref=f5e669]: LM358 (Dual Op-Amp)
+                - generic [ref=f5e670]: 3 verified pins · simulation not integrated
+              - button "Add LM741 (Op-Amp) analog" [ref=f5e672] [cursor=pointer]:
+                - strong [ref=f5e674]: LM741 (Op-Amp)
+                - generic [ref=f5e675]: 3 verified pins · simulation not integrated
+              - button "Add PC817 (Optocoupler) analog" [ref=f5e677] [cursor=pointer]:
+                - strong [ref=f5e679]: PC817 (Optocoupler)
+                - generic [ref=f5e680]: 4 verified pins · simulation not integrated
+              - button "Add Piecewise Linear Voltage Source analog" [ref=f5e682] [cursor=pointer]:
+                - strong [ref=f5e684]: Piecewise Linear Voltage Source
+                - generic [ref=f5e685]: Electrical model · DC / transient
+              - button "Add Pulse Voltage Source analog" [ref=f5e687] [cursor=pointer]:
+                - strong [ref=f5e689]: Pulse Voltage Source
+                - generic [ref=f5e690]: Electrical model · DC / transient
+              - button "Add Regulated Power Supply analog" [ref=f5e692] [cursor=pointer]:
+                - strong [ref=f5e694]: Regulated Power Supply
+                - generic [ref=f5e695]: 2 verified pins · simulation not integrated
+              - button "Add SPICE Ground analog" [ref=f5e697] [cursor=pointer]:
+                - strong [ref=f5e699]: SPICE Ground
+                - generic [ref=f5e700]: Electrical model · DC / transient
+              - button "Add Signal Generator analog" [ref=f5e702] [cursor=pointer]:
+                - strong [ref=f5e704]: Signal Generator
+                - generic [ref=f5e705]: 2 verified pins · simulation not integrated
+              - button "Add Sine Voltage Source analog" [ref=f5e707] [cursor=pointer]:
+                - strong [ref=f5e709]: Sine Voltage Source
+                - generic [ref=f5e710]: Electrical model · DC / transient
+              - button "Add TL072 (JFET Op-Amp) analog" [ref=f5e712] [cursor=pointer]:
+                - strong [ref=f5e714]: TL072 (JFET Op-Amp)
+                - generic [ref=f5e715]: 3 verified pins · simulation not integrated
+          - group [ref=f5e717]:
+            - generic "Motors 6" [ref=f5e718] [cursor=pointer]:
+              - text: Motors
+              - generic [ref=f5e719]: "6"
+            - generic [ref=f5e722]:
+              - button "Add A2212 1000KV Brushless Motor motors" [ref=f5e723] [cursor=pointer]:
+                - strong [ref=f5e725]: A2212 1000KV Brushless Motor
+                - generic [ref=f5e726]: 3 verified pins · simulation not integrated
+              - button "Add A4988 Stepper Driver motors" [ref=f5e728] [cursor=pointer]:
+                - strong [ref=f5e730]: A4988 Stepper Driver
+                - generic [ref=f5e731]: 16 verified pins · simulation not integrated
+              - button "Add Biaxial Stepper motors" [ref=f5e733] [cursor=pointer]:
+                - strong [ref=f5e735]: Biaxial Stepper
+                - generic [ref=f5e736]: 8 verified pins · simulation not integrated
+              - button "Add Brushed DC Geared Motor (TT) motors" [ref=f5e738] [cursor=pointer]:
+                - strong [ref=f5e740]: Brushed DC Geared Motor (TT)
+                - generic [ref=f5e741]: 2 verified pins · simulation not integrated
+              - button "Add Servo motors" [ref=f5e743] [cursor=pointer]:
+                - strong [ref=f5e745]: Servo
+                - generic [ref=f5e746]: 3 verified pins · simulation not integrated
+              - button "Add Stepper Motor motors" [ref=f5e748] [cursor=pointer]:
+                - strong [ref=f5e750]: Stepper Motor
+                - generic [ref=f5e751]: 4 verified pins · simulation not integrated
+          - group [ref=f5e753]:
+            - generic "Logic 25" [ref=f5e754] [cursor=pointer]:
+              - text: Logic
+              - generic [ref=f5e755]: "25"
+            - generic [ref=f5e758]:
+              - button "Add 74HC00 (Quad 2-input NAND) logic" [ref=f5e759] [cursor=pointer]:
+                - strong [ref=f5e761]: 74HC00 (Quad 2-input NAND)
+                - generic [ref=f5e762]: 14 verified pins · simulation not integrated
+              - button "Add 74HC02 (Quad 2-input NOR) logic" [ref=f5e764] [cursor=pointer]:
+                - strong [ref=f5e766]: 74HC02 (Quad 2-input NOR)
+                - generic [ref=f5e767]: 14 verified pins · simulation not integrated
+              - button "Add 74HC04 (Hex Inverter) logic" [ref=f5e769] [cursor=pointer]:
+                - strong [ref=f5e771]: 74HC04 (Hex Inverter)
+                - generic [ref=f5e772]: 14 verified pins · simulation not integrated
+              - button "Add 74HC08 (Quad 2-input AND) logic" [ref=f5e774] [cursor=pointer]:
+                - strong [ref=f5e776]: 74HC08 (Quad 2-input AND)
+                - generic [ref=f5e777]: 14 verified pins · simulation not integrated
+              - button "Add 74HC14 (Hex Schmitt Inverter) logic" [ref=f5e779] [cursor=pointer]:
+                - strong [ref=f5e781]: 74HC14 (Hex Schmitt Inverter)
+                - generic [ref=f5e782]: 14 verified pins · simulation not integrated
+              - button "Add 74HC32 (Quad 2-input OR) logic" [ref=f5e784] [cursor=pointer]:
+                - strong [ref=f5e786]: 74HC32 (Quad 2-input OR)
+                - generic [ref=f5e787]: 14 verified pins · simulation not integrated
+              - button "Add 74HC86 (Quad 2-input XOR) logic" [ref=f5e789] [cursor=pointer]:
+                - strong [ref=f5e791]: 74HC86 (Quad 2-input XOR)
+                - generic [ref=f5e792]: 14 verified pins · simulation not integrated
+              - button "Add AND Gate logic" [ref=f5e794] [cursor=pointer]:
+                - strong [ref=f5e796]: AND Gate
+                - generic [ref=f5e797]: 3 verified pins · simulation not integrated
+              - button "Add AND Gate (3-input) logic" [ref=f5e799] [cursor=pointer]:
+                - strong [ref=f5e801]: AND Gate (3-input)
+                - generic [ref=f5e802]: 4 verified pins · simulation not integrated
+              - button "Add AND Gate (4-input) logic" [ref=f5e804] [cursor=pointer]:
+                - strong [ref=f5e806]: AND Gate (4-input)
+                - generic [ref=f5e807]: 5 verified pins · simulation not integrated
+              - button "Add D Flip-Flop logic" [ref=f5e809] [cursor=pointer]:
+                - strong [ref=f5e811]: D Flip-Flop
+                - generic [ref=f5e812]: 4 verified pins · simulation not integrated
+              - button "Add JK Flip-Flop logic" [ref=f5e814] [cursor=pointer]:
+                - strong [ref=f5e816]: JK Flip-Flop
+                - generic [ref=f5e817]: 5 verified pins · simulation not integrated
+              - button "Add NAND Gate logic" [ref=f5e819] [cursor=pointer]:
+                - strong [ref=f5e821]: NAND Gate
+                - generic [ref=f5e822]: 3 verified pins · simulation not integrated
+              - button "Add NAND Gate (3-input) logic" [ref=f5e824] [cursor=pointer]:
+                - strong [ref=f5e826]: NAND Gate (3-input)
+                - generic [ref=f5e827]: 4 verified pins · simulation not integrated
+              - button "Add NAND Gate (4-input) logic" [ref=f5e829] [cursor=pointer]:
+                - strong [ref=f5e831]: NAND Gate (4-input)
+                - generic [ref=f5e832]: 5 verified pins · simulation not integrated
+              - button "Add NOR Gate logic" [ref=f5e834] [cursor=pointer]:
+                - strong [ref=f5e836]: NOR Gate
+                - generic [ref=f5e837]: 3 verified pins · simulation not integrated
+              - button "Add NOR Gate (3-input) logic" [ref=f5e839] [cursor=pointer]:
+                - strong [ref=f5e841]: NOR Gate (3-input)
+                - generic [ref=f5e842]: 4 verified pins · simulation not integrated
+              - button "Add NOR Gate (4-input) logic" [ref=f5e844] [cursor=pointer]:
+                - strong [ref=f5e846]: NOR Gate (4-input)
+                - generic [ref=f5e847]: 5 verified pins · simulation not integrated
+              - button "Add NOT Gate (Inverter) logic" [ref=f5e849] [cursor=pointer]:
+                - strong [ref=f5e851]: NOT Gate (Inverter)
+                - generic [ref=f5e852]: 2 verified pins · simulation not integrated
+              - button "Add OR Gate logic" [ref=f5e854] [cursor=pointer]:
+                - strong [ref=f5e856]: OR Gate
+                - generic [ref=f5e857]: 3 verified pins · simulation not integrated
+              - button "Add OR Gate (3-input) logic" [ref=f5e859] [cursor=pointer]:
+                - strong [ref=f5e861]: OR Gate (3-input)
+                - generic [ref=f5e862]: 4 verified pins · simulation not integrated
+              - button "Add OR Gate (4-input) logic" [ref=f5e864] [cursor=pointer]:
+                - strong [ref=f5e866]: OR Gate (4-input)
+                - generic [ref=f5e867]: 5 verified pins · simulation not integrated
+              - button "Add T Flip-Flop logic" [ref=f5e869] [cursor=pointer]:
+                - strong [ref=f5e871]: T Flip-Flop
+                - generic [ref=f5e872]: 4 verified pins · simulation not integrated
+              - button "Add XNOR Gate logic" [ref=f5e874] [cursor=pointer]:
+                - strong [ref=f5e876]: XNOR Gate
+                - generic [ref=f5e877]: 3 verified pins · simulation not integrated
+              - button "Add XOR Gate logic" [ref=f5e879] [cursor=pointer]:
+                - strong [ref=f5e881]: XOR Gate
+                - generic [ref=f5e882]: 3 verified pins · simulation not integrated
+          - group [ref=f5e884]:
+            - generic "Other components 19" [ref=f5e885] [cursor=pointer]:
+              - text: Other components
+              - generic [ref=f5e886]: "19"
+            - generic [ref=f5e889]:
+              - button "Add 7 Segment other" [ref=f5e890] [cursor=pointer]:
+                - strong [ref=f5e892]: 7 Segment
+                - generic [ref=f5e893]: 10 verified pins · simulation not integrated
+              - button "Add Analog Joystick other" [ref=f5e895] [cursor=pointer]:
+                - strong [ref=f5e897]: Analog Joystick
+                - generic [ref=f5e898]: 5 verified pins · simulation not integrated
+              - button "Add Big Sound Sensor other" [ref=f5e900] [cursor=pointer]:
+                - strong [ref=f5e902]: Big Sound Sensor
+                - generic [ref=f5e903]: 4 verified pins · simulation not integrated
+              - button "Add DS1307 other" [ref=f5e905] [cursor=pointer]:
+                - strong [ref=f5e907]: DS1307
+                - generic [ref=f5e908]: 5 verified pins · simulation not integrated
+              - button "Add DS3231 RTC other" [ref=f5e910] [cursor=pointer]:
+                - strong [ref=f5e912]: DS3231 RTC
+                - generic [ref=f5e913]: 4 verified pins · simulation not integrated
+              - button "Add Flame Sensor other" [ref=f5e915] [cursor=pointer]:
+                - strong [ref=f5e917]: Flame Sensor
+                - generic [ref=f5e918]: 4 verified pins · simulation not integrated
+              - button "Add Gas Sensor other" [ref=f5e920] [cursor=pointer]:
+                - strong [ref=f5e922]: Gas Sensor
+                - generic [ref=f5e923]: 4 verified pins · simulation not integrated
+              - button "Add HX711 other" [ref=f5e925] [cursor=pointer]:
+                - strong [ref=f5e927]: HX711
+                - generic [ref=f5e928]: 4 verified pins · simulation not integrated
+              - button "Add KS2E-M-DC5 other" [ref=f5e930] [cursor=pointer]:
+                - strong [ref=f5e932]: KS2E-M-DC5
+                - generic [ref=f5e933]: 8 verified pins · simulation not integrated
+              - button "Add LED Ring other" [ref=f5e935] [cursor=pointer]:
+                - strong [ref=f5e937]: LED Ring
+                - generic [ref=f5e938]: 4 verified pins · simulation not integrated
+              - button "Add Nano RP2040 Connect other" [ref=f5e940] [cursor=pointer]:
+                - strong [ref=f5e942]: Nano RP2040 Connect
+                - generic [ref=f5e943]: 30 verified pins · simulation not integrated
+              - button "Add NeoPixel Matrix other" [ref=f5e945] [cursor=pointer]:
+                - strong [ref=f5e947]: NeoPixel Matrix
+                - generic [ref=f5e948]: 4 verified pins · simulation not integrated
+              - button "Add Pushbutton 6mm other" [ref=f5e950] [cursor=pointer]:
+                - strong [ref=f5e952]: Pushbutton 6mm
+                - generic [ref=f5e953]: 4 verified pins · simulation not integrated
+              - button "Add Rotary Dialer other" [ref=f5e955] [cursor=pointer]:
+                - strong [ref=f5e957]: Rotary Dialer
+                - generic [ref=f5e958]: 3 verified pins · simulation not integrated
+              - button "Add Slide Potentiometer other" [ref=f5e960] [cursor=pointer]:
+                - strong [ref=f5e962]: Slide Potentiometer
+                - generic [ref=f5e963]: 3 verified pins · simulation not integrated
+              - button "Add Small Sound Sensor other" [ref=f5e965] [cursor=pointer]:
+                - strong [ref=f5e967]: Small Sound Sensor
+                - generic [ref=f5e968]: 4 verified pins · simulation not integrated
+              - button "Add Tilt Switch other" [ref=f5e970] [cursor=pointer]:
+                - strong [ref=f5e972]: Tilt Switch
+                - generic [ref=f5e973]: 3 verified pins · simulation not integrated
+              - button "Add microSD Card other" [ref=f5e975] [cursor=pointer]:
+                - strong [ref=f5e977]: microSD Card
+                - generic [ref=f5e978]: 7 verified pins · simulation not integrated
+              - button "Add nRF24L01+ 2.4GHz RF Transceiver other" [ref=f5e980] [cursor=pointer]:
+                - strong [ref=f5e982]: nRF24L01+ 2.4GHz RF Transceiver
+                - generic [ref=f5e983]: 8 verified pins · simulation not integrated
+        - generic [ref=f5e985]: In this circuit
+        - button "board esp32-s3" [ref=f5e987] [cursor=pointer]:
+          - generic [ref=f5e991]:
+            - text: board
+            - generic [ref=f5e992]: esp32-s3
+        - generic [ref=f5e993]:
+          - generic [ref=f5e994]:
+            - text: Connections
+            - generic [ref=f5e995]: "0"
+          - combobox "Wire from pin" [ref=f5e996]:
+            - option "From pin…" [selected]
+            - option "board · 3V3.1"
+            - option "board · 3V3.2"
+            - option "board · RST"
+            - option "board · 4"
+            - option "board · 5"
+            - option "board · 6"
+            - option "board · 7"
+            - option "board · 15"
+            - option "board · 16"
+            - option "board · 17"
+            - option "board · 18"
+            - option "board · 8"
+            - option "board · 3"
+            - option "board · 46"
+            - option "board · 9"
+            - option "board · 10"
+            - option "board · 11"
+            - option "board · 12"
+            - option "board · 13"
+            - option "board · 14"
+            - option "board · 5V"
+            - option "board · GND.1"
+            - option "board · GND.2"
+            - option "board · TX"
+            - option "board · RX"
+            - option "board · 1"
+            - option "board · 2"
+            - option "board · 42"
+            - option "board · 41"
+            - option "board · 40"
+            - option "board · 39"
+            - option "board · 38"
+            - option "board · 37"
+            - option "board · 36"
+            - option "board · 35"
+            - option "board · 0"
+            - option "board · 45"
+            - option "board · 48"
+            - option "board · 47"
+            - option "board · 21"
+            - option "board · 20"
+            - option "board · 19"
+            - option "board · GND.3"
+            - option "board · GND.4"
+          - combobox "Wire to pin" [ref=f5e997]:
+            - option "To pin…" [selected]
+            - option "board · 3V3.1"
+            - option "board · 3V3.2"
+            - option "board · RST"
+            - option "board · 4"
+            - option "board · 5"
+            - option "board · 6"
+            - option "board · 7"
+            - option "board · 15"
+            - option "board · 16"
+            - option "board · 17"
+            - option "board · 18"
+            - option "board · 8"
+            - option "board · 3"
+            - option "board · 46"
+            - option "board · 9"
+            - option "board · 10"
+            - option "board · 11"
+            - option "board · 12"
+            - option "board · 13"
+            - option "board · 14"
+            - option "board · 5V"
+            - option "board · GND.1"
+            - option "board · GND.2"
+            - option "board · TX"
+            - option "board · RX"
+            - option "board · 1"
+            - option "board · 2"
+            - option "board · 42"
+            - option "board · 41"
+            - option "board · 40"
+            - option "board · 39"
+            - option "board · 38"
+            - option "board · 37"
+            - option "board · 36"
+            - option "board · 35"
+            - option "board · 0"
+            - option "board · 45"
+            - option "board · 48"
+            - option "board · 47"
+            - option "board · 21"
+            - option "board · 20"
+            - option "board · 19"
+            - option "board · GND.3"
+            - option "board · GND.4"
+          - generic [ref=f5e998]:
+            - textbox "Wire color" [ref=f5e999]: "#a3e635"
+            - button "Connect" [disabled] [ref=f5e1000]
+      - generic [ref=f5e1003]:
+        - generic [ref=f5e1004]:
+          - code [ref=f5e1007]: 3f06ad9ae2ec4fe28de077f7169acf03
+          - generic [ref=f5e1008]: wireup-files
+          - button "Refresh files" [ref=f5e1009] [cursor=pointer]
+        - navigation "Project files" [ref=f5e1015]:
+          - button "sketch.ino" [ref=f5e1016] [cursor=pointer]
+    - separator "Resize catalog height" [ref=f5e1020]
+    - generic [ref=f5e1021]:
+      - navigation "Hardware actions" [ref=f5e1022]:
+        - tablist "Design view" [ref=f5e1023]:
+          - tab "Circuit" [selected] [ref=f5e1024] [cursor=pointer]
+          - tab "Schematic" [ref=f5e1031] [cursor=pointer]
+          - tab "3D Bench" [ref=f5e1034] [cursor=pointer]
+          - tab "Prototype" [ref=f5e1038] [cursor=pointer]
+        - generic [ref=f5e1041]:
+          - button "Sketch" [ref=f5e1042] [cursor=pointer]
+          - button "Oscilloscope" [ref=f5e1048] [cursor=pointer]
+          - button "Save" [ref=f5e1054] [cursor=pointer]
+          - button "Undo last change" [ref=f5e1060] [cursor=pointer]
+          - button "Compile" [ref=f5e1064] [cursor=pointer]
+          - button "Run" [ref=f5e1068] [cursor=pointer]
+      - generic [ref=f5e1071]:
+        - generic [ref=f5e1072]:
+          - generic "Circuit canvas" [ref=f5e1073]:
+            - generic [ref=f5e1075]:
+              - img "Circuit wires"
+              - generic [ref=f5e1076]:
+                - button "Select board" [ref=f5e1077]: board
+                - img "ESP32 board" [ref=f5e1080]
+                - button "Connect board pin 3V3.1" [ref=f5e1081] [cursor=pointer]
+                - button "Connect board pin 3V3.2" [ref=f5e1082] [cursor=pointer]
+                - button "Connect board pin RST" [ref=f5e1083] [cursor=pointer]
+                - button "Connect board pin 4" [ref=f5e1084] [cursor=pointer]
+                - button "Connect board pin 5" [ref=f5e1085] [cursor=pointer]
+                - button "Connect board pin 6" [ref=f5e1086] [cursor=pointer]
+                - button "Connect board pin 7" [ref=f5e1087] [cursor=pointer]
+                - button "Connect board pin 15" [ref=f5e1088] [cursor=pointer]
+                - button "Connect board pin 16" [ref=f5e1089] [cursor=pointer]
+                - button "Connect board pin 17" [ref=f5e1090] [cursor=pointer]
+                - button "Connect board pin 18" [ref=f5e1091] [cursor=pointer]
+                - button "Connect board pin 8" [ref=f5e1092] [cursor=pointer]
+                - button "Connect board pin 3" [ref=f5e1093] [cursor=pointer]
+                - button "Connect board pin 46" [ref=f5e1094] [cursor=pointer]
+                - button "Connect board pin 9" [ref=f5e1095] [cursor=pointer]
+                - button "Connect board pin 10" [ref=f5e1096] [cursor=pointer]
+                - button "Connect board pin 11" [ref=f5e1097] [cursor=pointer]
+                - button "Connect board pin 12" [ref=f5e1098] [cursor=pointer]
+                - button "Connect board pin 13" [ref=f5e1099] [cursor=pointer]
+                - button "Connect board pin 14" [ref=f5e1100] [cursor=pointer]
+                - button "Connect board pin 5V" [ref=f5e1101] [cursor=pointer]
+                - button "Connect board pin GND.1" [ref=f5e1102] [cursor=pointer]
+                - button "Connect board pin GND.2" [ref=f5e1103] [cursor=pointer]
+                - button "Connect board pin TX" [ref=f5e1104] [cursor=pointer]
+                - button "Connect board pin RX" [ref=f5e1105] [cursor=pointer]
+                - button "Connect board pin 1" [ref=f5e1106] [cursor=pointer]
+                - button "Connect board pin 2" [ref=f5e1107] [cursor=pointer]
+                - button "Connect board pin 42" [ref=f5e1108] [cursor=pointer]
+                - button "Connect board pin 41" [ref=f5e1109] [cursor=pointer]
+                - button "Connect board pin 40" [ref=f5e1110] [cursor=pointer]
+                - button "Connect board pin 39" [ref=f5e1111] [cursor=pointer]
+                - button "Connect board pin 38" [ref=f5e1112] [cursor=pointer]
+                - button "Connect board pin 37" [ref=f5e1113] [cursor=pointer]
+                - button "Connect board pin 36" [ref=f5e1114] [cursor=pointer]
+                - button "Connect board pin 35" [ref=f5e1115] [cursor=pointer]
+                - button "Connect board pin 0" [ref=f5e1116] [cursor=pointer]
+                - button "Connect board pin 45" [ref=f5e1117] [cursor=pointer]
+                - button "Connect board pin 48" [ref=f5e1118] [cursor=pointer]
+                - button "Connect board pin 47" [ref=f5e1119] [cursor=pointer]
+                - button "Connect board pin 21" [ref=f5e1120] [cursor=pointer]
+                - button "Connect board pin 20" [ref=f5e1121] [cursor=pointer]
+                - button "Connect board pin 19" [ref=f5e1122] [cursor=pointer]
+                - button "Connect board pin GND.3" [ref=f5e1123] [cursor=pointer]
+                - button "Connect board pin GND.4" [ref=f5e1124] [cursor=pointer]
+          - generic [ref=f5e1125]:
+            - text: Drag parts to move · Drag background to pan · Ctrl+Wheel to zoom · Click pins to wire
+            - generic [ref=f5e1128]: esp32-s3
+        - generic "Canvas controls" [ref=f5e1129]:
+          - button "Pan canvas" [ref=f5e1130] [cursor=pointer]
+          - button "Snap to grid" [pressed] [ref=f5e1136] [cursor=pointer]
+          - button "Zoom out" [ref=f5e1140] [cursor=pointer]
+          - button "Reset zoom" [ref=f5e1142] [cursor=pointer]: 100%
+          - button "Zoom in" [ref=f5e1143] [cursor=pointer]
+          - button "Fit circuit" [ref=f5e1146] [cursor=pointer]
+          - button "Reset canvas view" [ref=f5e1152] [cursor=pointer]
+          - button "Sim mode" [ref=f5e1158] [cursor=pointer]
+          - generic [ref=f5e1162]: ○ Stopped
+      - navigation "Output panels" [ref=f5e1164]:
+        - button "Compiler" [ref=f5e1165] [cursor=pointer]
+        - button "Serial monitor" [ref=f5e1168] [cursor=pointer]
+        - button "Serial plotter" [ref=f5e1171] [cursor=pointer]
+        - button "Results" [ref=f5e1174] [cursor=pointer]
+        - button "Tools" [ref=f5e1177] [cursor=pointer]
+        - button "Terminal" [ref=f5e1181] [cursor=pointer]
+        - button "Agent" [ref=f5e1184] [cursor=pointer]
+        - generic [ref=f5e1188]: Not compiled
+        - button "Expand console" [ref=f5e1189] [cursor=pointer]
+    - complementary [ref=f5e1192]:
+      - generic [ref=f5e1193]:
+        - tablist "Right panel view" [ref=f5e1194]:
+          - tab "File viewer" [selected] [ref=f5e1195] [cursor=pointer]
+          - tab "Android sim" [ref=f5e1196] [cursor=pointer]
+        - button "Close file viewer" [ref=f5e1197] [cursor=pointer]
+      - generic [ref=f5e1202]:
+        - generic "sketch.ino" [ref=f5e1203]:
+          - generic [ref=f5e1205]: COMPILE SOURCE
+          - generic [ref=f5e1206]: SAVED
+          - generic "Editable — press Ctrl+S to save" [ref=f5e1207]: CPP
+        - generic [ref=f5e1208]:
+          - generic [aria-hidden] [ref=f5e1209]:
+            - generic [ref=f5e1210]: "1"
+            - generic [ref=f5e1211]: "2"
+            - generic [ref=f5e1212]: "3"
+            - generic [ref=f5e1213]: "4"
+            - generic [ref=f5e1214]: "5"
+            - generic [ref=f5e1215]: "6"
+            - generic [ref=f5e1216]: "7"
+            - generic [ref=f5e1217]: "8"
+            - generic [ref=f5e1218]: "9"
+            - generic [ref=f5e1219]: "10"
+          - generic [ref=f5e1220]:
+            - generic [aria-hidden]:
+              - code: "void setup() { pinMode(LED_BUILTIN, OUTPUT); } void loop() { digitalWrite(LED_BUILTIN, HIGH); delay(500); digitalWrite(LED_BUILTIN, LOW); delay(500); }"
+            - textbox "Edit sketch.ino" [ref=f5e1221]: "void setup() { pinMode(LED_BUILTIN, OUTPUT); } void loop() { digitalWrite(LED_BUILTIN, HIGH); delay(500); digitalWrite(LED_BUILTIN, LOW); delay(500); }"
+  - generic [ref=f5e1222]:
+    - generic [ref=f5e1223]: "Runtime: Connected"
+    - generic [ref=f5e1225]: Project r2
+    - generic [ref=f5e1226]: Server saved
+    - button "Connect board & flash" [ref=f5e1227] [cursor=pointer]
+    - generic [ref=f5e1234]: Velxio · AVR8 · Open source

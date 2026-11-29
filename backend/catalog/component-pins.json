@@ -3,22 +3,22 @@
   "provenance": {
     "extractor": "scripts/extract-component-pins.mjs",
     "catalog": "vendor/velxio/frontend/public/components-metadata.json",
-    "catalogSha256": "7eb6d9bc98babf867e8081abf680b0331198616f28c420eeefd20b00b646acff",
+    "catalogSha256": "86b274922fb7872ffb58fed327a7e7299830b6cda7cd2710f2a366087b164a5a",
     "registration": "vendor/velxio/frontend/src/elements-register.ts",
-    "registrationSha256": "073a02bf83e18a24b1959f31a71491fedf0d147cc3155c3eaa9cc07a6553fbbc",
+    "registrationSha256": "dbca088c547c28bd0e0caf5df550730854461224bceced26dc1208f79301d28a",
     "browser": "Chromium 154.0.8037.98",
     "url": "http://127.0.0.1:5173/",
     "extractedAt": "2026-10-08T16:01:27.067Z",
     "method": "Registered custom element; Object.assign(defaultValues) before updateComplete; read pinInfo. No pinCount fallback."
   },
   "counts": {
-    "catalog": 158,
-    "defined": 158,
-    "verified": 157,
+    "catalog": 163,
+    "defined": 163,
+    "verified": 162,
     "noPins": 1,
     "missingTags": 0,
     "extractionErrors": 0,
-    "pins": 1910
+    "pins": 1939
   },
   "failures": [],
   "components": {
@@ -12081,6 +12081,232 @@
       ],
       "pinCount": 3,
       "pinInfoDefined": true
+    },
+    "nrf24l01-plus": {
+      "tagName": "velxio-nrf24l01-plus",
+      "defaultValues": {
+        "channel": 76,
+        "dataRate": "1Mbps",
+        "power": "0dBm",
+        "address": "RC001"
+      },
+      "properties": {},
+      "defined": true,
+      "status": "verified",
+      "pins": [
+        {
+          "name": "VCC",
+          "x": 18,
+          "y": 28
+        },
+        {
+          "name": "GND",
+          "x": 18,
+          "y": 42
+        },
+        {
+          "name": "CE",
+          "x": 18,
+          "y": 56
+        },
+        {
+          "name": "CSN",
+          "x": 18,
+          "y": 70
+        },
+        {
+          "name": "IRQ",
+          "x": 142,
+          "y": 28
+        },
+        {
+          "name": "MISO",
+          "x": 142,
+          "y": 42
+        },
+        {
+          "name": "MOSI",
+          "x": 142,
+          "y": 56
+        },
+        {
+          "name": "SCK",
+          "x": 142,
+          "y": 70
+        }
+      ],
+      "pinCount": 8,
+      "pinInfoDefined": true,
+      "wireup": true
+    },
+    "dc-motor": {
+      "tagName": "velxio-dc-motor",
+      "defaultValues": {
+        "nominalVoltage": 6,
+        "gearRatio": 48,
+        "stallCurrentA": 1.2
+      },
+      "properties": {},
+      "defined": true,
+      "status": "verified",
+      "pins": [
+        {
+          "name": "A",
+          "x": 18,
+          "y": 96
+        },
+        {
+          "name": "B",
+          "x": 132,
+          "y": 96
+        }
+      ],
+      "pinCount": 2,
+      "pinInfoDefined": true,
+      "wireup": true
+    },
+    "battery-lipo-2s": {
+      "tagName": "velxio-battery-lipo-2s",
+      "defaultValues": {
+        "nominalVoltage": 7.4,
+        "capacityMah": 2200,
+        "cRating": 20
+      },
+      "properties": {},
+      "defined": true,
+      "status": "verified",
+      "pins": [
+        {
+          "name": "+",
+          "x": 8,
+          "y": 55
+        },
+        {
+          "name": "−",
+          "x": 182,
+          "y": 55
+        }
+      ],
+      "pinCount": 2,
+      "pinInfoDefined": true,
+      "wireup": true
+    },
+    "reg-buck-5v": {
+      "tagName": "velxio-buck-5v",
+      "defaultValues": {
+        "inputMaxV": 12,
+        "outputV": 5,
+        "maxCurrentA": 2.5
+      },
+      "properties": {},
+      "defined": true,
+      "status": "verified",
+      "pins": [
+        {
+          "name": "VIN",
+          "x": 18,
+          "y": 30
+        },
+        {
+          "name": "GND",
+          "x": 18,
+          "y": 61
+        },
+        {
+          "name": "VOUT",
+          "x": 122,
+          "y": 47
+        }
+      ],
+      "pinCount": 3,
+      "pinInfoDefined": true,
+      "wireup": true
+    },
+    "motor-driver-tb6612fng": {
+      "tagName": "velxio-tb6612fng",
+      "defaultValues": {
+        "motorVoltageMaxV": 12,
+        "logicVoltageV": 3.3,
+        "maxCurrentPerChannelA": 1.2
+      },
+      "properties": {},
+      "defined": true,
+      "status": "verified",
+      "pins": [
+        {
+          "name": "VM",
+          "x": 16,
+          "y": 26
+        },
+        {
+          "name": "GND",
+          "x": 16,
+          "y": 44
+        },
+        {
+          "name": "VCC",
+          "x": 16,
+          "y": 62
+        },
+        {
+          "name": "STBY",
+          "x": 16,
+          "y": 80
+        },
+        {
+          "name": "PWMA",
+          "x": 16,
+          "y": 98
+        },
+        {
+          "name": "AIN1",
+          "x": 16,
+          "y": 116
+        },
+        {
+          "name": "AIN2",
+          "x": 16,
+          "y": 134
+        },
+        {
+          "name": "AO1",
+          "x": 154,
+          "y": 26
+        },
+        {
+          "name": "AO2",
+          "x": 154,
+          "y": 44
+        },
+        {
+          "name": "BO1",
+          "x": 154,
+          "y": 62
+        },
+        {
+          "name": "BO2",
+          "x": 154,
+          "y": 80
+        },
+        {
+          "name": "BIN1",
+          "x": 154,
+          "y": 98
+        },
+        {
+          "name": "BIN2",
+          "x": 154,
+          "y": 116
+        },
+        {
+          "name": "PWMB",
+          "x": 154,
+          "y": 134
+        }
+      ],
+      "pinCount": 14,
+      "pinInfoDefined": true,
+      "wireup": true
     }
   }
 }
