@@ -8,6 +8,11 @@ from langchain_core.language_models.chat_models import BaseChatModel
 
 from .config import Settings
 
+# Bedrock Converse rejects string schemas whose maxLength is above 10,000.
+# WireUp tools legitimately accept larger payloads (firmware, software files),
+# so we cap only the schema advertised to Bedrock, not the tool itself.
+BEDROCK_TOOL_STRING_LIMIT = 10_000
+
 
 def _mantle_base_url(region: str) -> str:
     return f"https://bedrock-mantle.{region}.api.aws/v1"
@@ -113,11 +118,43 @@ def provider_status(settings: Settings) -> dict[str, Any]:
     }
 
 
+def cap_tool_schema(value: Any) -> Any:
+    """Recursively cap JSON-schema string lengths for Bedrock Converse."""
+    if isinstance(value, dict):
+        result: dict[str, Any] = {}
+        for key, item in value.items():
+            if key in {"maxLength", "minLength"} and isinstance(item, int) and item > BEDROCK_TOOL_STRING_LIMIT:
+                result[key] = BEDROCK_TOOL_STRING_LIMIT
+            else:
+                result[key] = cap_tool_schema(item)
+        return result
+    if isinstance(value, list):
+        return [cap_tool_schema(item) for item in value]
+    return value
+
+
+def uses_bedrock_converse(model: Any) -> bool:
+    """True for ChatBedrockConverse, including a with_fallbacks wrapper."""
+    cls = type(model)
+    if cls.__name__ == "ChatBedrockConverse" or "langchain_aws" in cls.__module__:
+        return True
+    return any(uses_bedrock_converse(item) for item in (getattr(model, "fallbacks", None) or []))
+
+
 def bind_tools(model: BaseChatModel, tools: Iterable[Any]) -> BaseChatModel:
-    """Bind tools to a model, including a with_fallbacks wrapper."""
-    bound = model.bind_tools(list(tools))
-    fallbacks = getattr(model, "fallbacks", None)
-    if fallbacks:
-        # with_fallbacks keeps the original runnable; bind on each model in turn.
-        bound = model.bind_tools(list(tools))
-    return bound
+    """Bind tools, trimming only the Bedrock-visible copy of oversized schemas."""
+    items = list(tools)
+    if uses_bedrock_converse(model):
+        safe: list[Any] = []
+        for tool in items:
+            schema = getattr(tool, "args_schema", None)
+            if schema is None:
+                safe.append(tool)
+                continue
+            trimmed = cap_tool_schema(schema)
+            if trimmed == schema:
+                safe.append(tool)
+            else:
+                safe.append(tool.model_copy(update={"args_schema": trimmed}))
+        items = safe
+    return model.bind_tools(items)

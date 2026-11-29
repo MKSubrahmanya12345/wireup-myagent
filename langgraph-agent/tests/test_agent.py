@@ -11,7 +11,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 from lgraph_agent.config import Settings
 from lgraph_agent.graph import build_graph
-from lgraph_agent.providers import bedrock_model, openai_model
+from lgraph_agent.providers import bedrock_model, bind_tools, cap_tool_schema, openai_model
 from lgraph_agent.runtime import _content
 from lgraph_agent.tools.context import PermissionPolicy, ToolContext
 from lgraph_agent.tools.mcp import MCPManager
@@ -128,6 +128,41 @@ def test_chat_stream_closes_after_cancellation() -> None:
     assert body.count('"cancelled"') == 1
     assert body.count('"done"') == 1
     assert body.endswith('data: {"type": "done", "session_id": "stop-test", "text": ""}\n\n')
+
+
+def test_bedrock_tool_schemas_are_capped(tmp_path: Any) -> None:
+    class ChatBedrockConverse:
+        def __init__(self) -> None:
+            self.bound: list[Any] = []
+
+        def bind_tools(self, tools: list[Any]) -> "ChatBedrockConverse":
+            self.bound = tools
+            return self
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "source": {"type": "string", "minLength": 1, "maxLength": 200000},
+            "nested": {"anyOf": [{"type": "string", "maxLength": 120000}, {"type": "null"}]},
+        },
+    }
+    cleaned = cap_tool_schema(schema)
+    assert cleaned["properties"]["source"]["maxLength"] == 10000
+    assert cleaned["properties"]["nested"]["anyOf"][0]["maxLength"] == 10000
+    assert schema["properties"]["source"]["maxLength"] == 200000
+
+    registry = make_registry(tmp_path)
+    asyncio.run(registry.build())
+    tool = registry.tools[0]
+    source_schema = {
+        "type": "object",
+        "properties": {"content": {"type": "string", "maxLength": 200000}},
+    }
+    source_tool = tool.model_copy(update={"args_schema": source_schema})
+    model = ChatBedrockConverse()
+    bind_tools(model, [source_tool])  # type: ignore[arg-type]
+    assert model.bound[0].args_schema["properties"]["content"]["maxLength"] == 10000
+    assert source_tool.args_schema["properties"]["content"]["maxLength"] == 200000
 
 
 def test_providers_construct() -> None:

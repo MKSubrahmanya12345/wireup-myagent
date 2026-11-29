@@ -11,6 +11,8 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.checkpoint.memory import InMemorySaver
 
+from .providers import bind_tools
+
 
 class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
@@ -26,7 +28,7 @@ def build_graph(
     checkpointer: Any = None,
 ) -> Any:
     """Compile a ReAct-style graph. The caller streams with `astream_events`."""
-    bound = model.bind_tools(tools) if tools else model
+    bound = bind_tools(model, tools) if tools else model
     tool_node = ToolNode(tools) if tools else None
 
     async def call_model(state: AgentState) -> dict[str, Any]:
