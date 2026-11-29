@@ -198,8 +198,6 @@ export function PromptHome() {
 
       <main className="ph-main">
         <section className="ph-copy">
-          <p className="ph-glass ph-kicker ph-rise" style={rise(1)}><i aria-hidden />AI Hardware Prototyping</p>
-
           <h1 className="ph-title" aria-label="Design, simulate and ship real circuits.">
             <span className="ph-line" aria-hidden><span style={rise(2)}>Design, simulate</span></span>
             <span className="ph-line" aria-hidden><span style={rise(3)}>and ship real</span></span>
