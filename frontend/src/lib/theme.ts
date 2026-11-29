@@ -39,19 +39,23 @@ export function currentTheme(): Theme {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 }
 
-export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(readTheme)
+/**
+ * `fallback` pins the appearance used when the user has never chosen one
+ * (instead of following the system), e.g. the always-pearl-white landing page.
+ */
+export function useTheme(fallback?: Theme) {
+  const [theme, setTheme] = useState<Theme>(() => savedTheme() ?? fallback ?? systemTheme())
 
   useEffect(() => { applyTheme(theme) }, [theme])
 
   // Track the system appearance until the user makes an explicit choice.
   useEffect(() => {
     const query = window.matchMedia?.('(prefers-color-scheme: light)')
-    if (!query) return
+    if (!query || fallback) return
     const update = () => { if (!savedTheme()) setTheme(query.matches ? 'light' : 'dark') }
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
-  }, [])
+  }, [fallback])
 
   const toggleTheme = useCallback(() => {
     setTheme(previous => {

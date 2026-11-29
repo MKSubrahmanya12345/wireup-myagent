@@ -28,9 +28,9 @@
   --ph-ink: 15 17 30;
   --ph-text: 30 33 52;
   --ph-muted: 92 97 122;
-  --ph-bg-a: #fdfdfc;
-  --ph-bg-b: #fbfbfa;
-  --ph-bg-c: #f8f7f9;
+  --ph-bg-a: #ffffff;
+  --ph-bg-b: #fdfdfc;
+  --ph-bg-c: #fbfafc;
   --ph-panel: 255 255 255;
   --ph-panel-a: 0.62;
   --ph-panel-strong-a: 0.78;
@@ -43,9 +43,9 @@
   --ph-shadow: 0 1px 1px rgba(20, 20, 40, 0.03), 0 2px 6px rgba(20, 20, 40, 0.03), 0 20px 50px -20px rgba(60, 50, 90, 0.12);
   --ph-inset-bg: rgba(255, 255, 255, 0.75);
   --ph-inset-edge: rgba(20, 20, 40, 0.07);
-  --ph-aura-strength: 0.12;
-  --ph-orb-edge: rgba(150, 140, 190, 0.07);
-  --ph-orb-fill: rgba(245, 242, 252, 0.5);
+  --ph-aura-strength: 0.05;
+  --ph-orb-edge: rgba(0, 0, 0, 0.035);
+  --ph-orb-fill: rgba(255, 255, 255, 0.6);
   --ph-button: #111322;
   --ph-button-text: #ffffff;
   --ph-display: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
@@ -68,10 +68,10 @@
   --ph-ink: 244 245 252;
   --ph-text: 226 228 240;
   --ph-muted: 150 154 180;
-  --ph-bg-a: #0b0c16;
-  --ph-bg-b: #0e1020;
-  --ph-bg-c: #121528;
-  --ph-panel: 30 33 54;
+  --ph-bg-a: #0b0b0c;
+  --ph-bg-b: #0e0e10;
+  --ph-bg-c: #121214;
+  --ph-panel: 34 34 38;
   --ph-panel-a: 0.42;
   --ph-panel-strong-a: 0.58;
   --ph-edge: 255 255 255;
@@ -83,9 +83,7 @@
   --ph-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 30px 70px -20px rgba(0, 0, 0, 0.7);
   --ph-inset-bg: rgba(255, 255, 255, 0.05);
   --ph-inset-edge: rgba(255, 255, 255, 0.08);
-  --ph-aura-strength: 0.42;
-  --ph-blob-violet-a: 0.75;
-  --ph-blob-blue-a: 0.55;
+  --ph-aura-strength: 0.12;
   --ph-orb-edge: rgba(255, 255, 255, 0.07);
   --ph-orb-fill: rgba(255, 255, 255, 0.025);
   --ph-button: #f4f5fc;
@@ -139,6 +137,7 @@
 .ph-blob-blue { width: 40vw; height: 40vw; left: -6vw; top: 42vh; background: radial-gradient(circle, rgb(var(--ph-violet) / var(--ph-blob-blue-a, 0.35)), transparent 68%); animation-duration: 32s; animation-delay: -8s; }
 .ph-blob-mint { width: 30vw; height: 30vw; left: 34vw; top: -12vh; background: radial-gradient(circle, rgb(var(--ph-violet) / 0.2), transparent 70%); animation-duration: 38s; animation-delay: -14s; }
 .ph-cursor-aura {
+  display: none;
   position: absolute;
   left: 0;
   top: 0;
