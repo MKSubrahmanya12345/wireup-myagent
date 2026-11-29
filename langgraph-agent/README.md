@@ -35,6 +35,25 @@ The agent auto-discovers `RELAY_URL`/`RELAY_TOKEN` or `OPENAI_API_KEY` from
 `WIREUP_MCP_TOKEN`). It reconnects in the background if the MCP session drops.
 See `.env.example` for every knob.
 
+## Host just this folder on Render
+
+This folder is self-contained. Push its contents as the repo root and create a
+Blueprint from `render.yaml` inside it:
+
+```bash
+docker build . -t wireup-langgraph-agent   # from langgraph-agent/
+docker run --rm -p 4097:4097 \
+  -e PROVIDER=bedrock -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
+  -e AGENT_ADMIN_PASSWORD=... wireup-langgraph-agent
+```
+
+On Render the Blueprint creates the agent web service (with a 1 GB disk at
+`/app/data` for the allowlist) and a 14-minute keepalive cron using
+`keepalive.py`. Fill `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+`AGENT_ADMIN_PASSWORD`, and `SELF_PING_URL` in the dashboard. `WIREUP_MCP_URL`
+is optional; without it the agent still boots and serves `/health`, but the
+`wireup_*` tools are unavailable. Full steps are in `../RENDER_DEPLOYMENT.md`.
+
 ## Endpoints
 
 | Method | Path | Purpose |

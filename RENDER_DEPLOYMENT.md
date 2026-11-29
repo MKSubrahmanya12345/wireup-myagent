@@ -8,7 +8,27 @@
 | `wireup-langgraph-agent` | Hosted LangGraph agent with admin allowlist | `langgraph-agent/Dockerfile` |
 | `wireup-keepalive` | Self-request every 14 minutes | `scripts/keepalive.py` |
 
-## 1. Deploy the Blueprint
+## Host only the agent
+
+If you do **not** want to deploy the WireUp backend, use
+`langgraph-agent/render.yaml` instead of the root `render.yaml`:
+
+1. Make a repo whose root is the `langgraph-agent/` folder (copy/commit these
+   files: `Dockerfile`, `requirements.txt`, `lgraph_agent/`, `render.yaml`,
+   `keepalive.py`, `.dockerignore`).
+2. In Render, choose **New → Blueprint** and select that `render.yaml`.
+3. Fill `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AGENT_ADMIN_PASSWORD`, and
+   `SELF_PING_URL` (for example `https://<your-agent>.onrender.com/health`).
+   `WIREUP_MCP_URL` / `WIREUP_MCP_TOKEN` can be left empty if there is no WireUp
+   backend; the agent still boots and serves `/health`, just without the
+   `wireup_*` tools.
+4. Deploy. Then use `/admin` exactly as described below.
+
+The same `Dockerfile` also works from the monorepo: build it with the
+`langgraph-agent/` folder as the Docker context, e.g.
+`docker build langgraph-agent -t wireup-langgraph-agent`.
+
+## 1. Deploy the full Blueprint
 
 1. Push this repo to GitHub/GitLab.
 2. In Render, choose **New → Blueprint** and select `render.yaml`.
@@ -68,7 +88,8 @@ sessions; regular users only see their own.
 
 ## 3. 14-minute keepalive
 
-`wireup-keepalive` runs `*/14 * * * *` (UTC) and requests every URL in
+The full Blueprint uses `scripts/keepalive.py`; the agent-only Blueprint uses
+`langgraph-agent/keepalive.py`. Both run `*/14 * * * *` (UTC) and request every URL in
 `SELF_PING_URL` (or comma-separated `SELF_PING_URLS`). It exits successfully on
 any HTTP response below 500, because even a 401 proves the web service woke up.
 To keep both services warm, set:

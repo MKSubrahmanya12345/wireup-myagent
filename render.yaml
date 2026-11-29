@@ -49,7 +49,7 @@ services:
     # across deploys instead of resetting it every time the agent restarts.
     plan: 0.5c-512mb
     dockerfilePath: ./langgraph-agent/Dockerfile
-    dockerContext: .
+    dockerContext: ./langgraph-agent
     healthCheckPath: /health
     disk:
       name: wireup-agent-data
@@ -58,8 +58,7 @@ services:
     envVars:
       - key: HOST
         value: 0.0.0.0
-      - key: PORT
-        value: 4097
+      # Render injects PORT automatically; do not override it here.
       - key: PROVIDER
         value: bedrock
       - key: AWS_REGION
