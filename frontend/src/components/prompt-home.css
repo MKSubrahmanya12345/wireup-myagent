@@ -28,9 +28,9 @@
   --ph-ink: 15 17 30;
   --ph-text: 30 33 52;
   --ph-muted: 92 97 122;
-  --ph-bg-a: #fefefe;
-  --ph-bg-b: #faf8fd;
-  --ph-bg-c: #f3effa;
+  --ph-bg-a: #fbfaff;
+  --ph-bg-b: #f3effc;
+  --ph-bg-c: #e9e2f8;
   --ph-panel: 255 255 255;
   --ph-panel-a: 0.62;
   --ph-panel-strong-a: 0.78;
@@ -44,9 +44,9 @@
   --ph-inset-bg: rgba(255, 255, 255, 0.75);
   --ph-inset-edge: rgba(20, 20, 40, 0.07);
   --ph-aura-strength: 1;
-  --ph-blob-1: #ebe4fb;
-  --ph-blob-2: #f1ecfa;
-  --ph-blob-3: #f6eff8;
+  --ph-blob-1: #ddd0fa;
+  --ph-blob-2: #e4dbf9;
+  --ph-blob-3: #efe2f7;
   --ph-orb-edge: rgba(255, 255, 255, 0.9);
   --ph-orb-fill: rgba(255, 255, 255, 0.55);
   --ph-button: #111322;
