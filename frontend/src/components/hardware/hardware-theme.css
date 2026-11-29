@@ -394,3 +394,127 @@
   .hw-board-flash,
   .hw-category { box-shadow: none; border: 1px solid var(--hw-line-strong); }
 }
+
+/* ══ Boxy Wireup edition ═════════════════════════════════════════════════
+   Matches the prompt page: square corners, hard outlines, #00a86b green,
+   draft grid, Orbitron / Space Grotesk / Space Mono (self-hosted). */
+@font-face { font-family: 'WireUp Orbitron'; src: url('/fonts/Orbitron-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WireUp Grotesk'; src: url('/fonts/SpaceGrotesk.var.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: 'WireUp Space Mono'; src: url('/fonts/SpaceMono-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WireUp Space Mono'; src: url('/fonts/SpaceMono-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+.hardware-workspace {
+  --hw-green: #00a86b;
+  --hw-bg: light-dark(#f3f5f4, #0b0d0c);
+  --hw-panel: light-dark(#ffffff, #121514);
+  --hw-raised: light-dark(#f6f8f7, #1a1e1c);
+  --hw-hover: light-dark(#eaf7f1, #1d2a24);
+  --hw-press: light-dark(#d9f0e5, #22352c);
+  --hw-line: light-dark(#dfe4e1, #252b28);
+  --hw-line-strong: light-dark(#202832, #3a423e);
+  --hw-text: light-dark(#202832, #eef2f0);
+  --hw-muted: light-dark(#69727e, #8d9792);
+  --hw-accent: light-dark(#008a58, #2fd394);
+  --hw-accent-fill: #00a86b;
+  --hw-accent-fill-hover: #009560;
+  --hw-accent-fill-press: #008254;
+  --hw-accent-soft: light-dark(rgba(0, 168, 107, 0.12), rgba(0, 168, 107, 0.2));
+  --hw-focus: light-dark(rgba(0, 168, 107, 0.5), rgba(47, 211, 148, 0.55));
+  --hw-material: var(--hw-panel);
+  --hw-material-solid: var(--hw-panel);
+  --hw-edge: light-dark(#000000, #000000);
+  --hw-shadow-btn: none;
+  --hw-shadow-card: none;
+  --hw-shadow-float: 4px 4px 0 0 light-dark(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.9));
+  --hw-r-ctrl: 0px;
+  --hw-r-card: 0px;
+  --hw-r-float: 0px;
+  --hw-mono: 'WireUp Space Mono', 'Space Mono', ui-monospace, monospace;
+  font-family: 'WireUp Grotesk', 'Space Grotesk', system-ui, sans-serif;
+}
+
+/* Square everything that the earlier layers rounded; keep pins round. */
+.hardware-workspace :is(.hw-view-tabs, .hw-panel-flipper, .hw-surface-toggle, .hw-sensor-segmented, .hw-chip, .hw-category, .hw-category summary > span, .hw-catalog-card, .hw-catalog-art, .hw-search, .hw-brand img, .hw-floating-tools, .hw-sensor-popup, .hw-scope-dialog, .hw-board-flash, .hw-sketch-dialog, .hw-notice, .hw-part-handle),
+.hardware-workspace :is(.hw-view-tabs, .hw-panel-flipper, .hw-surface-toggle, .hw-sensor-segmented) button { border-radius: 0 !important; }
+.hardware-workspace .hw-pin { border-radius: 50%; }
+
+/* Header: the green draft-grid bar. */
+.hardware-workspace .hw-header {
+  height: 48px;
+  min-height: 48px;
+  border-bottom: 2px solid var(--hw-edge);
+  background-color: var(--hw-green);
+  background-image:
+    linear-gradient(#ffffff1f 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff1f 1px, transparent 1px);
+  background-size: 24px 24px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #ffffff;
+}
+.hardware-workspace .hw-brand img { padding: 3px; border: 1px solid #ffffffa6; background: #ffffff1a; }
+.hardware-workspace .hw-brand span { font: 700 15px/1 'WireUp Orbitron', 'Orbitron', sans-serif; letter-spacing: -0.02em; color: #ffffff; }
+.hardware-workspace .hw-header-divider { background: #ffffff66; }
+.hardware-workspace .hw-project-link,
+.hardware-workspace .hw-header .hw-muted { color: #ffffffcc !important; font: 400 11px/1 var(--hw-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.hardware-workspace .hw-project-link:hover { color: #ffffff !important; }
+.hardware-workspace .hw-project-title { color: #ffffff; font-weight: 600; }
+.hardware-workspace .hw-header .hw-chip { padding: 3px 7px; border: 1px solid #ffffffb3 !important; background: #ffffff1f; color: #ffffff; font: 400 10px/1 var(--hw-mono); text-transform: uppercase; letter-spacing: 0.06em; }
+.hardware-workspace .hw-header .hw-icon-button { border: 1px solid #ffffffa6; background: transparent; color: #ffffff; }
+.hardware-workspace .hw-header .hw-icon-button:hover:not(:disabled) { background: #ffffff26; border-color: #ffffff; }
+.hardware-workspace .hw-header .hw-surface-toggle { background: #00000026; }
+.hardware-workspace .hw-header .hw-surface-toggle button { color: #ffffffcc; }
+.hardware-workspace .hw-header .hw-surface-toggle button.active { background: #ffffff; color: #202832; box-shadow: none; }
+
+/* Panels: crisp dividers, mono uppercase headings. */
+.hardware-workspace .hw-panel-heading { font: 700 10px/1.2 var(--hw-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--hw-text); }
+.hardware-workspace .hw-category { border-color: var(--hw-line); background: var(--hw-panel); box-shadow: none; }
+.hardware-workspace .hw-category summary { font-family: var(--hw-mono); letter-spacing: 0.08em; }
+.hardware-workspace .hw-catalog-card { border: 1px solid var(--hw-line); background: var(--hw-panel); box-shadow: none; }
+.hardware-workspace .hw-catalog-card:hover:not(:disabled) { border-color: var(--hw-line-strong); background: var(--hw-hover); }
+.hardware-workspace .hw-catalog-card strong { font-size: 10px; font-weight: 500; }
+.hardware-workspace .hw-search { border-color: var(--hw-line-strong); }
+
+/* Toolbar + tabs. */
+.hardware-workspace .hw-toolbar { border-bottom: 1px solid var(--hw-line); }
+.hardware-workspace :is(.hw-view-tabs, .hw-panel-flipper, .hw-surface-toggle) { padding: 0; gap: 0; border: 1px solid var(--hw-line-strong); background: var(--hw-panel); }
+.hardware-workspace :is(.hw-view-tabs, .hw-panel-flipper) button { font-family: var(--hw-mono); font-size: 10px; letter-spacing: 0.04em; }
+.hardware-workspace :is(.hw-view-tabs, .hw-panel-flipper) button[aria-selected=true] { background: light-dark(#202832, #eef2f0); color: light-dark(#ffffff, #0b0d0c); box-shadow: none; }
+.hardware-workspace .hw-actions button,
+.hardware-workspace .hw-icon-button { border: 1px solid var(--hw-line-strong); background: var(--hw-panel); box-shadow: none; }
+.hardware-workspace .hw-actions button:hover:not(:disabled),
+.hardware-workspace .hw-icon-button:hover:not(:disabled) { background: var(--hw-hover); }
+.hardware-workspace .hw-primary,
+.hardware-workspace .hw-actions .hw-primary {
+  border: 2px solid var(--hw-edge);
+  background: var(--hw-accent-fill);
+  color: #ffffff;
+  box-shadow: 2px 2px 0 0 var(--hw-edge);
+}
+.hardware-workspace .hw-primary:hover:not(:disabled) { background: var(--hw-accent-fill-hover); border-color: var(--hw-edge); }
+.hardware-workspace .hw-primary:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
+
+/* Canvas: green draft grid. */
+.hardware-workspace .hw-circuit-panel { background: light-dark(#f7faf8, #0e1110); }
+.hardware-workspace .hw-canvas-viewport {
+  background-image:
+    linear-gradient(light-dark(rgba(0, 168, 107, 0.16), rgba(0, 168, 107, 0.14)) 1px, transparent 1px),
+    linear-gradient(90deg, light-dark(rgba(0, 168, 107, 0.16), rgba(0, 168, 107, 0.14)) 1px, transparent 1px),
+    linear-gradient(light-dark(rgba(0, 168, 107, 0.06), rgba(0, 168, 107, 0.05)) 1px, transparent 1px),
+    linear-gradient(90deg, light-dark(rgba(0, 168, 107, 0.06), rgba(0, 168, 107, 0.05)) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px;
+}
+.hardware-workspace .hw-canvas-hint { font-family: var(--hw-mono); font-size: 10px; }
+.hardware-workspace .hw-canvas-hint:not(:has(svg)) { visibility: hidden; }
+.hardware-workspace .hw-floating-tools { border: 2px solid var(--hw-edge); background: var(--hw-panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Console dock + status bar. */
+.hardware-workspace .hw-dock { border-top: 2px solid var(--hw-edge); }
+.hardware-workspace .hw-dock nav button { font: 700 10px/1 var(--hw-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.hardware-workspace .hw-dock nav button.active { color: var(--hw-text); border-bottom-color: var(--hw-green); }
+.hardware-workspace .hw-statusbar { border-top: 1px solid var(--hw-line-strong); font-family: var(--hw-mono); font-size: 10px; letter-spacing: 0.03em; }
+.hardware-workspace .hw-statusbar .hw-connected i { box-shadow: none; }
+
+/* Floating dialogs: hard offset shadow. */
+.hardware-workspace :is(.hw-sensor-popup, .hw-scope-dialog, .hw-board-flash, .hw-sketch-dialog) { border: 2px solid var(--hw-edge); box-shadow: var(--hw-shadow-float); }
+.hardware-workspace ::-webkit-scrollbar-thumb { border-radius: 0; }

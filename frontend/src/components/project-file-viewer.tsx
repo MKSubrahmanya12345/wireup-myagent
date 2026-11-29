@@ -272,7 +272,7 @@ export function ProjectFileContent() {
             wrap="off"
           />
         </div>
-      </div> : <p className="pfv-empty">Choose a file on the left to edit it here.</p>}
+      </div> : <p className="pfv-empty">No file open</p>}
     </div>
   )
 }

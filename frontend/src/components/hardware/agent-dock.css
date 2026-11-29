@@ -866,3 +866,7 @@
   }
   .hardware-workspace .hw-agent-dock .hw-ad-tool[data-phase=running] .hw-ad-tool-label { background: none; color: var(--ad-accent); }
 }
+
+/* Boxy Wireup: square chrome, keep dots/spinners round. */
+.hardware-workspace .hw-agent-dock *:not(i):not(svg):not([class*="dot"]):not([class*="spin"]):not([class*="avatar"]) { border-radius: 0 !important; }
+.hardware-workspace .hw-agent-dock { font-family: 'WireUp Grotesk', 'Space Grotesk', system-ui, sans-serif; }
