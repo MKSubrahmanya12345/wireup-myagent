@@ -77,7 +77,7 @@
 }
 
 /* Feedback lands on pointer-down (never on positioned pins/handles). */
-.hardware-workspace :is(.hw-actions button, .hw-primary, .hw-icon-button, .hw-sensor-action-btn, .hw-sensor-save-btn, .hw-agent-input button, .hw-output-actions button, .hw-serial-send button, .hw-calculator button):active:not(:disabled) {
+.hardware-workspace :is(.hw-actions button, .hw-primary, .hw-icon-button, .hw-sensor-action-btn, .hw-sensor-save-btn, .hw-output-actions button, .hw-serial-send button, .hw-calculator button):active:not(:disabled) {
   transform: scale(0.97);
 }
 
@@ -300,9 +300,6 @@
 .hw-dock > nav { border-bottom-color: var(--hw-line); }
 .hardware-workspace .hw-dock nav button { font-weight: 500; transition: color 0.2s var(--hw-ease), border-color 0.2s var(--hw-ease); }
 .hardware-workspace .hw-dock nav button:hover:not(:disabled):not(.active) { color: var(--hw-text); background: none; }
-.hw-agent-input input { border-radius: var(--hw-r-ctrl); }
-.hw-agent-input input:focus { box-shadow: 0 0 0 3px var(--hw-accent-soft); }
-.hw-agent-user { color: var(--hw-accent); }
 .hw-statusbar { background: var(--hw-panel); }
 .hw-statusbar .hw-connected i { background: var(--hw-accent); box-shadow: 0 0 0 2px var(--hw-accent-soft); }
 

@@ -255,24 +255,3 @@
 .hw-terminal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;padding:4px 9px;border-bottom:1px solid light-dark(#eaebec,#29292a);background:light-dark(#fefeff,#121213);color:var(--hw-muted);font-size:9px;white-space:nowrap;overflow:hidden}
 .hw-terminal-head code{color:var(--hw-accent);font:9px Consolas,monospace;overflow:hidden;text-overflow:ellipsis}
 .hw-terminal-shell .hw-simple-terminal{flex:1;min-height:0}
-.hw-agent-dock{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;background:light-dark(#fefeff,#121213)}
-.hw-agent-dock[data-active=false]{display:none}
-.hw-agent-log{flex:1;min-height:0;overflow:auto;padding:8px 10px;font:10px/1.7 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:light-dark(#38383a,#cacbcc)}
-.hw-agent-log>div{margin:0 0 5px}
-.hw-agent-user{color:var(--hw-accent)}
-.hw-agent-agent{color:light-dark(#282929,#e1e2e3)}
-.hw-agent-note{color:light-dark(#78797b,#7b7d7f);font-size:9px}
-.hw-agent-tool{font-size:9px;color:light-dark(#595a5c,#9ea0a2)}
-.hw-agent-tool-running{color:var(--hw-accent)}
-.hw-agent-tool-done{color:light-dark(#29573b,#8fbf9f)}
-.hw-agent-tool-failed{color:light-dark(#5d212c,#ffb4bc)}
-.hw-agent-tool-stopped{color:light-dark(#674900,#c9a86a)}
-.hw-agent-empty{color:var(--hw-muted);font-size:9px}
-.hw-agent-status{color:light-dark(#5d212c,#ffb4bc);font-size:9px}
-.hw-agent-status code{color:var(--hw-accent)}
-.hw-agent-input{display:flex;gap:6px;flex-shrink:0;padding:6px 8px;border-top:1px solid light-dark(#eaebec,#29292a)}
-.hw-agent-input input{flex:1;min-width:0;padding:5px 7px;font-size:10px;background:light-dark(#f6f6f7,#1b1b1c);border:1px solid light-dark(#e2e2e3,#333435);border-radius:4px;color:light-dark(#252526,#e6e7e8)}
-.hw-agent-input input:focus{border-color:var(--hw-accent);outline:none}
-.hardware-workspace .hw-agent-input button{padding:5px 9px;font-size:10px;background:light-dark(#f2f2f3,#202021)}
-.hardware-workspace .hw-agent-input button:disabled{opacity:.45;cursor:default}
-.hardware-workspace .hw-agent-input .hw-agent-stop{background:light-dark(#fae3e6,#3a2428);color:light-dark(#5d212c,#ffb4bc);border-color:light-dark(#edccd0,#5b333a)}
