@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, WheelEvent as ReactWheelEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Bot, Box, Activity, Grid3x3, Hand, Wifi, Copy, RotateCw, Cable, ArrowLeft, Check, ChevronDown, ChevronRight, CircuitBoard, Code2, Cpu, FlaskConical, FolderOpen, Globe, LoaderCircle, Maximize, Minus, Moon, Play, Plus, RefreshCw, Save, Search, Sliders, Square, Sun, Terminal, Trash2, Undo2, Waves, Wrench, X, Zap } from 'lucide-react'
+import { Bot, Box, Activity, Grid3x3, Hand, Wifi, Copy, RotateCw, Cable, ArrowLeft, Check, ChevronDown, ChevronRight, CircuitBoard, Code2, Cpu, FolderOpen, Globe, LoaderCircle, Maximize, Minus, Moon, Play, Plus, RefreshCw, Save, Search, Sliders, Square, Sun, Terminal, Trash2, Undo2, Waves, Wrench, X, Zap } from 'lucide-react'
 import { ComponentRegistry } from '../../../../vendor/velxio/frontend/src/services/ComponentRegistry'
 import { artifactIsCurrent, catalogPins, catalogType, hardwareApi, HardwareApiError, isHardwareProject } from '../../lib/hardware'
 import { closeAllBackgroundTerminals, startBackgroundTerminal } from '../../lib/background-terminal'
@@ -23,7 +23,6 @@ import { BoardFlashDialog } from '../ui/board-flash-dialog'
 import { visibleForBuilding } from '../../lib/simulation-catalog'
 import { EspNetworkDialog } from '../ui/esp-network-dialog'
 import { FirmwareConfigDialog } from '../ui/firmware-config-dialog'
-import { PhysicsPrototypePanel } from './physics-prototype-panel'
 import { SensorControlPanel } from './sensor-control-panel'
 import { SerialPlotter } from './serial-plotter'
 import { SimpleTerminal } from './simple-terminal'
@@ -33,7 +32,7 @@ import { computeWorldSize, endpointKey, snapCoordinate, traceHighlightedNet, zoo
 
 type WorkspaceTab = 'circuit' | 'parts' | 'files'
 type DockTab = 'compiler' | 'serial' | 'plotter' | 'results' | 'tools' | 'terminal' | 'agent'
-export type HardwareWorkspaceView = 'circuit' | 'schematic' | 'bench3d' | 'prototype'
+export type HardwareWorkspaceView = 'circuit' | 'schematic' | 'bench3d'
 export type ProjectSurface = 'hardware' | 'software'
 export type HardwareWorkspaceProps = {  fileListSlot?: ReactNode; fileViewerSlot?: ReactNode; filePanelHeaderSlot?: ReactNode
   compileSource?: { path: string; source: string } | null
@@ -1259,7 +1258,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
         {softwareToggleVisible && renderSoftwareSurface?.({ project, runtime, results, visible: activeSurface === 'software' })}
         <section className="hw-center hw-hw-center" hidden={activeSurface === 'software'}>
       <nav className="hw-toolbar" aria-label="Hardware actions">
-        <div className="hw-view-tabs" role="tablist" aria-label="Design view"><button role="tab" aria-selected={activeView === 'circuit'} onClick={() => changeView('circuit')}><CircuitBoard size={15} /> Circuit</button><button role="tab" aria-selected={activeView === 'schematic'} onClick={() => changeView('schematic')}><Zap size={15} /> Schematic</button><button role="tab" aria-selected={activeView === 'bench3d'} onClick={() => changeView('bench3d')}><Box size={15} /> 3D Bench</button><button role="tab" aria-selected={activeView === 'prototype'} onClick={() => changeView('prototype')}><FlaskConical size={15} /> Prototype</button></div>        <div className="hw-actions">
+        <div className="hw-view-tabs" role="tablist" aria-label="Design view"><button role="tab" aria-selected={activeView === 'circuit'} onClick={() => changeView('circuit')}><CircuitBoard size={15} /> Circuit</button><button role="tab" aria-selected={activeView === 'schematic'} onClick={() => changeView('schematic')}><Zap size={15} /> Schematic</button><button role="tab" aria-selected={activeView === 'bench3d'} onClick={() => changeView('bench3d')}><Box size={15} /> 3D Bench</button></div>        <div className="hw-actions">
           {activeView === 'circuit' && analysisSlot}
           {activeView === 'circuit' && <button className="hw-sketch-button" aria-haspopup="dialog" onClick={() => { setTab('circuit'); setSketchOpen(true) }}><Code2 size={15} /><span>Sketch</span>{dirty && <i className="hw-unsaved" />}</button>}
           {activeView === 'circuit' && <button className="hw-scope-button" aria-haspopup="dialog" onClick={() => { setTab('circuit'); setScopeOpen(true) }}><Waves size={15} /><span>Oscilloscope</span></button>}
@@ -1549,9 +1548,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
           </div>
           <section className="hw-schematic-panel" hidden={activeView !== 'schematic'} aria-label="Schematic view">{schematicSlot ?? <div className="hw-schematic-empty"><CircuitBoard size={30} /><h2>Schematic view</h2><p>The schematic renderer is supplied by the host application. Your canonical circuit and connections are unchanged.</p></div>}</section>
           <section className="hw-bench3d-panel" hidden={activeView !== 'bench3d'} aria-label="3D bench view">{activeView === 'bench3d' && (bench3dSlot ?? <div className="hw-schematic-empty"><Box size={30} /><h2>3D bench</h2><p>The 3D renderer is supplied by the host application. Your canonical circuit and connections are unchanged.</p></div>)}</section>
-          <section className="hw-bench3d-panel" hidden={activeView !== 'prototype'} aria-label="Physical prototype view">
-            {activeView === 'prototype' && <PhysicsPrototypePanel projectId={project?.id ?? null} projectName={project?.name} board={project?.board} onNotice={setNotice} onError={setError} />}
-          </section>            {activeInputPart && activeView !== 'schematic' && (
+            {activeInputPart && activeView !== 'schematic' && (
               <SensorControlPanel
                 key={`${activeInputPart.id}:${inputResetNonce}`}
                 part={activeInputPart}
