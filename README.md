@@ -42,8 +42,11 @@ npm run desktop:dist        # build frontend and produce installers in release/
 
 Browser dev is unchanged (`npm --prefix frontend run dev`). Packaged builds do not use
 `file://`: a loopback-only server serves `frontend/dist` with BrowserRouter history
-fallback and proxies `/api*` (including WebSocket upgrades) to the backend. If the
+fallback and proxies `/api*` (including WebSocket upgrades) to the backend. The
+ESP Wi-Fi and Android bridge endpoints that Vite serves in dev are hosted by that
+same loopback server in the installed app, so those panels keep working. If the
 backend health check fails, the window shows a retry page instead of a broken app.
+See `DESKTOP_PARITY.md` for the browser → Windows/Linux release mapping.
 
 Project files are shown in two places: a compact picker docked under the catalog, and a
 full viewer beside the simulator. Both read real files from `~/wireup-projects`
@@ -93,6 +96,13 @@ For a hosted backend, export `WIREUP_MCP_TOKEN` and add this header to the serve
 ```jsonc
 "headers": { "Authorization": "Bearer {env:WIREUP_MCP_TOKEN}" }
 ```
+
+## Hosted backend + LangGraph agent
+
+`render.yaml` deploys the FastAPI backend, the LangGraph agent and a 14-minute
+keepalive cron job to Render. The agent has an admin allowlist at `/admin`: only
+people approved there (and holding their generated bearer token) can use chat or
+model endpoints. See `RENDER_DEPLOYMENT.md` and `langgraph-agent/README.md`.
 
 ## Releases
 

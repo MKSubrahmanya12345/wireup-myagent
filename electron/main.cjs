@@ -20,6 +20,11 @@ const fs = require('fs')
 const http = require('http')
 const path = require('path')
 
+// Browser dev gets the ESP Wi-Fi and Android bridges from Vite plugins. The
+// packaged loopback server hosts the same endpoints/WS channels here so the
+// installed app matches the browser app.
+const { createLocalBridges } = require('./local-bridges.cjs')
+
 const HOST = '127.0.0.1'
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.join(__dirname, '..')
 const IS_PROD = app.isPackaged || process.env.WIREUP_PROD === '1'
@@ -44,6 +49,7 @@ function installerUiModule() {
 let mainWindow = null
 let localServer = null
 let localPort = 0
+let localBridges = null
 let backendProcess = null
 let backendExited = false
 let backendExitCode = null
@@ -632,6 +638,10 @@ async function handleRequest(req, res) {
     await sendErrorPage(res, lastBackendHealth)
     return
   }
+  // These paths are served by Vite plugins in browser dev. Never proxy them
+  // to FastAPI: the backend does not implement them, and the panels would be
+  // dead in the installed app.
+  if (localBridges && await localBridges.handleRequest(req, res, pathname)) return
   if (pathname === '/api' || pathname.startsWith('/api/')) {
     proxyHttpRequest(req, res)
     return
@@ -659,6 +669,12 @@ async function handleRequest(req, res) {
 
 function startLocalServer() {
   return new Promise((resolve, reject) => {
+    if (!localBridges) {
+      localBridges = createLocalBridges({
+        rootDir: ROOT,
+        log: (line) => console.log(`[wireup-mcp] ${line}`),
+      })
+    }
     const server = http.createServer((req, res) => {
       handleRequest(req, res).catch((error) => {
         if (res.headersSent || res.writableEnded) return
@@ -667,7 +683,16 @@ function startLocalServer() {
         res.end(`Local server error: ${error?.message || 'unknown error'}`)
       })
     })
-    server.on('upgrade', proxyUpgrade)
+    server.on('upgrade', (req, socket, head) => {
+      let pathname
+      try {
+        pathname = new URL(req.url, `http://${HOST}`).pathname
+      } catch {
+        pathname = req.url || '/'
+      }
+      if (localBridges && localBridges.handleUpgrade(req, socket, head, pathname)) return
+      proxyUpgrade(req, socket, head)
+    })
     server.once('error', reject)
     // Port 0: the OS picks a free loopback port. No LAN exposure, no collisions.
     server.listen(0, HOST, () => {
@@ -831,6 +856,12 @@ app.on('before-quit', () => {
   if (localServer) {
     localServer.close()
     localServer = null
+  }
+  // Stop any local bridge worker/socket we started (Wi-Fi bridge, Android
+  // signaling) so a clean quit does not leave an orphan behind.
+  if (localBridges) {
+    localBridges.close()
+    localBridges = null
   }
   // Stop the backend we started so a clean quit does not leave an orphan
   // process behind. Best-effort; a crashed app leaves it running and the next

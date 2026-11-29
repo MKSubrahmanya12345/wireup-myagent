@@ -84,9 +84,19 @@ class MCPManager:
                 }
                 await self.ctx.event("mcp_connected", **self.server_info)
                 return True
-            except Exception as exc:  # network, auth, protocol, schema mismatches
-                await stack.aclose()
+            except (Exception, asyncio.CancelledError) as exc:
+                # anyio's task group cancels `session.initialize()` when the
+                # backend is unreachable. In Python 3.11 CancelledError is not
+                # an Exception, so a plain `except Exception` let it escape and
+                # killed the whole agent before it could serve /health.
+                try:
+                    await stack.aclose()
+                except BaseException:
+                    # A half-open anyio cancel scope can complain while being
+                    # cleaned up; it must not mask the original connect error.
+                    pass
                 self.connected = False
+                self.tools = []
                 self.last_error = f"{type(exc).__name__}: {exc}"
                 await self.ctx.event("mcp_error", error=self.last_error)
                 return False

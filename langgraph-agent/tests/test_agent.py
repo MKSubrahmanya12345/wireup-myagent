@@ -9,6 +9,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
+from lgraph_agent.admin import Identity
 from lgraph_agent.config import Settings
 from lgraph_agent.graph import build_graph
 from lgraph_agent.providers import bedrock_model, bind_tools, cap_tool_schema, openai_model
@@ -106,6 +107,8 @@ def test_chat_stream_closes_after_cancellation() -> None:
     from lgraph_agent import server
 
     class CancellingRuntime:
+        sessions: dict[str, Any] = {}
+
         async def run(self, session_id: str, message: str, sink: Any, agent: Any) -> str:
             await sink({"type": "cancelled", "session_id": session_id})
             raise asyncio.CancelledError
@@ -113,7 +116,8 @@ def test_chat_stream_closes_after_cancellation() -> None:
     previous = server.agent_app.runtime
     server.agent_app.runtime = CancellingRuntime()  # type: ignore[assignment]
     try:
-        response = asyncio.run(server._stream("stop-test", "hello", None))
+        identity = Identity("test-user", "test-user")
+        response = asyncio.run(server._stream("stop-test", "hello", None, identity))
 
         async def collect() -> str:
             chunks: list[str] = []

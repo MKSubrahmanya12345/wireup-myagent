@@ -40,8 +40,9 @@ See `.env.example` for every knob.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/` | Plain chat UI (message list + input only) |
-| GET | `/health` | MCP state, tool count, provider config |
-| GET | `/api/info` | OpenCode-like info surface |
+| GET | `/admin` | Admin login + allowlist manager |
+| GET | `/health` | MCP state, tool count, provider config (public) |
+| GET | `/api/info` | OpenCode-like info surface (public) |
 | GET | `/api/tools` | Native vs WireUp tool names |
 | GET/POST | `/api/session` | List / create sessions |
 | GET | `/api/session/{id}` | Session messages |
@@ -53,16 +54,28 @@ See `.env.example` for every knob.
 | POST | `/api/mcp/reconnect` | Re-discover MCP tools |
 | GET | `/v1/models` | OpenAI-compatible model list |
 | POST | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
+| GET/POST | `/api/admin/session`, `/api/admin/login`, `/api/admin/logout` | Admin session |
+| GET/POST | `/api/admin/allowlist` | List / approve people |
+| PATCH/DELETE | `/api/admin/allowlist/{id}` | Revoke/restore or remove a person |
+| POST | `/api/admin/allowlist/{id}/rotate` | Issue a replacement token |
+
+Set `AGENT_ADMIN_PASSWORD` (or `AGENT_ADMIN_TOKEN`) to enable the allowlist.
+Every chat/model endpoint then requires `Authorization: Bearer <user-token>`
+issued from `/admin`; `/health` and `/api/info` stay public. Sessions are bound
+to the person who created them. See `../RENDER_DEPLOYMENT.md` for the hosted
+setup and the 14-minute keepalive.
 
 Example:
 
 ```bash
 curl -sN http://127.0.0.1:4097/api/chat \
   -H 'content-type: application/json' \
+  -H 'authorization: Bearer wu_...' \
   -d '{"message":"check wireup status and list projects"}'
 
 curl -s http://127.0.0.1:4097/v1/chat/completions \
   -H 'content-type: application/json' \
+  -H 'authorization: Bearer wu_...' \
   -d '{"model":"auto","messages":[{"role":"user","content":"hello"}]}'
 ```
 
@@ -70,7 +83,7 @@ Point any OpenAI SDK at it:
 
 ```python
 from openai import OpenAI
-client = OpenAI(base_url="http://127.0.0.1:4097/v1", api_key="unused")
+client = OpenAI(base_url="http://127.0.0.1:4097/v1", api_key="wu_...")
 print(client.chat.completions.create(
     model="auto", messages=[{"role": "user", "content": "hello"}]
 ).choices[0].message.content)
@@ -82,7 +95,9 @@ The hardware workspace dock now has an **agent** tab beside Terminal. It keeps o
 conversation per WireUp project (`wireup-<projectId>`), streams tokens and tool
 activity into the dock, and calls the agent at `VITE_AGENT_BASE_URL`
 (default `http://127.0.0.1:4097`). Start `./run.sh` first; the service allows
-cross-origin requests via `AGENT_ALLOWED_ORIGINS` (default `*`).
+cross-origin requests via `AGENT_ALLOWED_ORIGINS` (default `*`). When the agent
+allowlist is enabled, set `VITE_AGENT_TOKEN` (or paste the token into the prompt
+shown on a 401) so the dock sends `Authorization: Bearer <token>`.
 
 ## Providers
 
@@ -108,7 +123,7 @@ and the global OpenCode locations; the model loads them with `skill`.
 ## Tests
 
 ```bash
-cd langgraph-agent && ../.venv/bin/python -m pytest -q tests/test_agent.py
+cd langgraph-agent && ../.venv/bin/python -m pytest -q tests
 ```
 
 The tests cover the native tool loop, Code Mode restrictions, the graph's

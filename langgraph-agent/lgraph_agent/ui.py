@@ -20,15 +20,32 @@ padding:10px 12px;font:inherit;outline:none}input:focus{border-color:#666}
 button{background:#28282c;color:#ddd;border:1px solid #444;border-radius:8px;margin-left:8px;
 padding:8px 14px;font:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
 button.stop{background:#3a2428;color:#ffb4bc;border-color:#5b333a}
+#top{position:fixed;top:10px;right:14px;z-index:2;font-size:12px}#top a{color:#8fa8c7;text-decoration:none}
+#log{padding-top:42px}
 </style>
 </head>
 <body>
+<div id="top"><a href="/admin">admin</a></div>
 <div id="log"></div>
 <div id="bar"><input id="text" autofocus placeholder="message" autocomplete="off"><button id="send">send</button><button id="stop" class="stop" disabled>stop</button></div>
 <script>
 const log=document.getElementById('log'),input=document.getElementById('text');
 const sendBtn=document.getElementById('send'),stopBtn=document.getElementById('stop');
+const TOKEN_KEY='wireup-agent-token';
 let session=sessionStorage.getItem('session')||'',busy=false,controller=null,stopped=false;
+async function authFetch(url,options={}){
+  const {noRetry,...rest}=options,token=localStorage.getItem(TOKEN_KEY)||'';
+  const headers=Object.assign({},token?{'Authorization':'Bearer '+token}:{},rest.headers||{});
+  const response=await fetch(url,Object.assign({},rest,{headers}));
+  if(!noRetry&&(response.status===401||response.status===403)){
+    const entered=prompt('WireUp agent access token (ask the admin)');
+    if(entered&&entered.trim()){
+      localStorage.setItem(TOKEN_KEY,entered.trim());
+      return authFetch(url,Object.assign({},rest,{noRetry:true}));
+    }
+  }
+  return response;
+}
 const LABELS={
   wireup_status:'Checking status',wireup_list_projects:'Listing projects',
   wireup_select_project:'Selecting project',wireup_create_project:'Creating project',
@@ -70,7 +87,7 @@ function stop(){
   if(!busy)return;
   if(controller)controller.abort();
   noteStopped();
-  fetch('/api/session/'+session+'/interrupt',{method:'POST'}).catch(()=>{});
+  authFetch('/api/session/'+session+'/interrupt',{method:'POST'}).catch(()=>{});
 }
 async function send(){
   if(busy||!input.value.trim())return;
@@ -78,8 +95,9 @@ async function send(){
   controller=new AbortController();add(value,'user');
   const line=add('','assistant');
   try{
-    const res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+    const res=await authFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({message:value,session_id:session}),signal:controller.signal});
+    if(!res.ok||!res.body)throw new Error('Agent replied HTTP '+res.status+' — '+(await res.text()));
     const reader=res.body.getReader(),decoder=new TextDecoder();let buffer='';
     for(;;){const chunkResult=await reader.read();if(chunkResult.done)break;
       buffer+=decoder.decode(chunkResult.value,{stream:true});
@@ -108,7 +126,7 @@ async function send(){
         if(event.type==='question'){
           const q=(event.questions||[]).map(x=>x.question||x.header||'').join('\\n');
           const answer=prompt(q||'answer');
-          fetch('/api/session/'+session+'/answer',{method:'POST',
+          authFetch('/api/session/'+session+'/answer',{method:'POST',
             headers:{'Content-Type':'application/json'},body:JSON.stringify({answer:answer||''})});
         }
         if(event.type==='error')add(event.error,'tool');

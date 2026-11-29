@@ -1,0 +1,5 @@
+# Install with: crontab deployment/render/keepalive.crontab
+# Set SELF_PING_URL to the hosted health URL (comma-separated for multiple URLs).
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+*/14 * * * * cd /path/to/wireup-mcp && /usr/bin/env python3 scripts/keepalive.py >> /tmp/wireup-keepalive.log 2>&1

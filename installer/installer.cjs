@@ -870,6 +870,13 @@ async function install(options, send) {
     }
   })
 
+  // Native ESP32 emulation finds QEMU through WIREUP_QEMU_XTENSA; the
+  // installed layout has no vendor/qemu tree, so point the backend at the
+  // binary we just staged (Linux only today — the Windows payload has no QEMU).
+  if (layout.qemu) {
+    env.WIREUP_QEMU_XTENSA = path.join(installDir, 'bin', IS_WINDOWS ? 'qemu-system-xtensa.exe' : 'qemu-system-xtensa')
+  }
+
   await step(send, 'Writing configuration', async () => {
     await fsp.writeFile(path.join(installDir, envName), envFileContent(env, installDir), { mode: 0o600 })
     // The backend reads installDir/python/.env via load_dotenv(). Write it so

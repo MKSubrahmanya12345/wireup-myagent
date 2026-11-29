@@ -66,6 +66,14 @@ class Settings:
     port: int = 4097
     api_key: str = ""
 
+    admin_password: str = ""
+    admin_token: str = ""
+    admin_secret: str = ""
+    allowlist_enabled: bool = False
+    allowlist_path: Path = field(default_factory=lambda: AGENT_DIR / "data" / "allowlist.json")
+    user_header: str = "X-Agent-User"
+    admin_session_hours: int = 12
+
     provider: str = "auto"
     openai_model: str = "auto"
     openai_api_key: str = ""
@@ -105,6 +113,25 @@ class Settings:
         if not base_url and relax_token:
             base_url = f"{relay_url}/v1" if relay_url else "http://127.0.0.1:10000/v1"
 
+        admin_password = _env("AGENT_ADMIN_PASSWORD", "ADMIN_PASSWORD")
+        admin_token = _env("AGENT_ADMIN_TOKEN")
+        allowlist_raw = _env("AGENT_ALLOWLIST_ENABLED", "ALLOWLIST_ENABLED").lower()
+        if allowlist_raw in {"1", "true", "yes", "on"}:
+            allowlist_enabled = True
+        elif allowlist_raw in {"0", "false", "no", "off"}:
+            allowlist_enabled = False
+        else:
+            # Setting an admin credential turns on the allowlist by default.
+            allowlist_enabled = bool(admin_password or admin_token)
+        raw_allowlist_path = _env("AGENT_ALLOWLIST_FILE")
+        allowlist_path = (
+            Path(raw_allowlist_path).expanduser()
+            if raw_allowlist_path
+            else AGENT_DIR / "data" / "allowlist.json"
+        )
+        if not allowlist_path.is_absolute():
+            allowlist_path = (REPO_ROOT / allowlist_path).resolve()
+
         raw_workspace = _env("WORKSPACE", "WIREUP_PROJECTS_DIR")
         workspace = Path(raw_workspace).expanduser() if raw_workspace else REPO_ROOT
         if not workspace.is_absolute():
@@ -114,6 +141,13 @@ class Settings:
             host=_env("HOST", "AGENT_HOST") or "127.0.0.1",
             port=int(port) if port.isdigit() else 4097,
             api_key=_env("AGENT_API_KEY"),
+            admin_password=admin_password,
+            admin_token=admin_token,
+            admin_secret=_env("AGENT_ADMIN_SECRET") or admin_password or admin_token,
+            allowlist_enabled=allowlist_enabled,
+            allowlist_path=allowlist_path,
+            user_header=_env("AGENT_USER_HEADER") or "X-Agent-User",
+            admin_session_hours=_int_env("AGENT_ADMIN_SESSION_HOURS", 12),
             provider=_env("PROVIDER", "MODEL_PROVIDER") or "auto",
             openai_model=_env("OPENAI_MODEL", "OPENCODE_MODEL") or "auto",
             openai_api_key=_env("OPENAI_API_KEY") or relax_token,

@@ -106,6 +106,10 @@ cp -a "$BACKEND_SRC/backend/wireup" "$PAYLOAD/python/backend/"
 cp -a "$BACKEND_SRC/backend/catalog" "$PAYLOAD/python/backend/"
 cp -a "$BACKEND_SRC/backend/templates" "$PAYLOAD/python/backend/"
 cp -a "$BACKEND_SRC/backend/migrations" "$PAYLOAD/python/backend/"
+# The backend resolves this file from ROOT/frontend/public in the installed
+# layout. Without it the Windows package falls back to a builtin catalog and
+# loses components added after that fallback was defined (same as Linux).
+cp -a "$BACKEND_SRC/frontend/public/components-metadata.json" "$PAYLOAD/python/frontend/public/"
 # Optional: sample-project thumbnails (backend tolerates their absence).
 if [[ -d "$BACKEND_SRC/frontend/public/example-thumbnails" ]]; then
   cp -a "$BACKEND_SRC/frontend/public/example-thumbnails" "$PAYLOAD/python/frontend/public/"

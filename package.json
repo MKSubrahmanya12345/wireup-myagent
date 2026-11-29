@@ -15,6 +15,9 @@
     "electron:build": "npm --prefix frontend run build && node -e \"process.env.WIREUP_PROD='1';const r=require('child_process').spawnSync(require('electron'),[],{stdio:'inherit',env:process.env});process.exit(r.status==null?1:r.status)\"",
     "desktop:dist": "npm --prefix frontend run build && electron-builder --config electron/builder.config.cjs"
   },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
   "devDependencies": {
     "concurrently": "^10.0.7",
     "electron": "^45.2.3",

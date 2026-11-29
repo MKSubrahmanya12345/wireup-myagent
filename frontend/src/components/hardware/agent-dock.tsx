@@ -56,6 +56,13 @@ type RenderRow =
 const AGENT_BASE_URL = (import.meta.env.VITE_AGENT_BASE_URL ?? 'http://127.0.0.1:4097')
   .trim().replace(/\/+$/, '')
 
+const AGENT_TOKEN_KEY = 'wireup-agent:token'
+
+function agentAuthHeaders(): Record<string, string> {
+  const token = (import.meta.env.VITE_AGENT_TOKEN ?? '').trim() || localStorage.getItem(AGENT_TOKEN_KEY) || ''
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 const STORAGE_PREFIX = 'wireup-agent:v2:'
 const MAX_STORED_ITEMS = 240
 
@@ -707,7 +714,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
     if (!silent) push({ kind: 'user', id: ++sequence.current, text: answer, answer: true })
     await fetch(`${AGENT_BASE_URL}/api/session/${encodeURIComponent(sessionId)}/answer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...agentAuthHeaders() },
       body: JSON.stringify({ answer }),
     }).catch(() => {})
   }
@@ -718,6 +725,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
     noteStopped()
     void fetch(`${AGENT_BASE_URL}/api/session/${encodeURIComponent(sessionId)}/interrupt`, {
       method: 'POST',
+      headers: agentAuthHeaders(),
     }).catch(() => {})
   }
 
@@ -760,10 +768,15 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
     try {
       const response = await fetch(`${AGENT_BASE_URL}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...agentAuthHeaders() },
         body: JSON.stringify({ message, session_id: sessionId, agent: conversation.mode }),
         signal: run.signal,
       })
+      if (response.status === 401 || response.status === 403) {
+        const token = window.prompt('WireUp agent access token (ask the admin)')?.trim()
+        if (token) localStorage.setItem(AGENT_TOKEN_KEY, token)
+        throw new Error('Agent access token required or revoked')
+      }
       if (!response.ok || !response.body) throw new Error(`Agent server replied HTTP ${response.status}`)
       setHealth(current => current.state === 'offline' || current.state === 'checking' ? { ...current, state: 'online', detail: undefined } : current)
       const reader = response.body.getReader()

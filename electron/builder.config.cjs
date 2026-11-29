@@ -23,6 +23,9 @@ module.exports = {
   extraResources: [
     { from: 'frontend/dist', to: 'app/frontend/dist' },
     { from: 'frontend/public/wireup-logo.png', to: 'app/frontend/public/wireup-logo.png' },
+    // Browser dev's ESP Wi-Fi bridge plugin runs this worker from the repo.
+    // Ship it so the packaged loopback server can start the same bridge.
+    { from: 'frontend/scripts', to: 'app/frontend/scripts', filter: ['*.py'] },
     // Backend ComponentCatalog's historical default path; without it a bare
     // dist backend cannot load its starter templates at import time.
     {
