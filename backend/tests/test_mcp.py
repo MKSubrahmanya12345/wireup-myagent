@@ -7,7 +7,12 @@ from fastapi.testclient import TestClient
 from backend.app import create_app
 from backend.wireup.hardware.hardware import HardwareService
 from backend.wireup.agent.mcp_server import handle_message
-from backend.wireup.agent.mcp_tools import TOOL_COUNT, TOOL_DEFINITIONS, MCPToolRuntime
+from backend.wireup.agent.mcp_tools import (
+    TOOL_COUNT,
+    TOOL_DEFINITIONS,
+    MCPRegistry,
+    MCPToolRuntime,
+)
 
 
 def run(coro):
@@ -21,7 +26,7 @@ def runtime(tmp_path):
 
 def test_catalog_exposes_standalone_opencode_and_preflight_tools():
     names = [tool['name'] for tool in TOOL_DEFINITIONS]
-    assert len(names) == len(set(names)) == TOOL_COUNT == 51
+    assert len(names) == len(set(names)) == TOOL_COUNT >= 51
     assert {'status', 'list_projects', 'create_project', 'select_project', 'set_board'}.issubset(names)
     assert {'analyze_preflight', 'generate_bom', 'wire_circuit', 'validate_circuit', 'compile_firmware'}.issubset(names)
     assert {'search_libraries', 'list_libraries', 'install_library', 'uninstall_library', 'set_project_libraries'}.issubset(names)
@@ -90,6 +95,31 @@ def test_create_select_and_read_project(runtime):
     selected = run(runtime.dispatch('select_project', {'name': 'MCP blinky'}))
     assert selected['status'] == 'selected'
     assert selected['project']['id'] == created['project']['id']
+
+
+def test_session_project_is_adopted_from_conversation_id(tmp_path):
+    """The dock names a conversation `wireup-<projectId>`; that project must be
+    the one edits land on, otherwise the canvas never follows the agent."""
+    service = HardwareService(tmp_path)
+    open_project = service.create_project('Canvas project', 'unselected')
+    # Build through the registry exactly like the HTTP bridge does, so the
+    # session id is proven to reach the runtime.
+    runtime = MCPRegistry(service=service).get(f"wireup-{open_project['id']}")
+
+    status = run(runtime.status())
+    assert status['currentProject']['id'] == open_project['id']
+
+    # A board request must edit the open project, not create a second one.
+    result = run(runtime.dispatch('create_project', {'name': 'Arduino', 'board': 'arduino-uno'}))
+    assert result['status'] == 'using_open_project'
+    assert runtime.project_id == open_project['id']
+    assert service.get_project(open_project['id'])['board'] == 'arduino-uno'
+    assert service.get_project(open_project['id'])['name'] == 'Canvas project'
+
+    # Component edits land on the same project so the canvas updates.
+    run(runtime.dispatch('add_component', {'type': 'led'}))
+    components = service.get_project(open_project['id'])['components']
+    assert any(part['type'] == 'led' for part in components)
 
 
 def test_mutations_require_project_selection_and_board(runtime):

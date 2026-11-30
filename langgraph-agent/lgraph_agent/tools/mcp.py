@@ -49,6 +49,10 @@ class MCPManager:
         self._lock = asyncio.Lock()
         self._bound_sessions: set[str] = set()
         self._watcher: asyncio.Task | None = None
+        # Set by the app once the runtime exists. The tool list (and therefore
+        # the compiled graph) is a snapshot, so a late MCP connection must ask
+        # the runtime to rebuild, otherwise wireup_* tools never appear.
+        self.on_connected: Any = None
 
     async def connect(self) -> bool:
         async with self._lock:
@@ -192,6 +196,11 @@ class MCPManager:
                 restored = await self.connect()
                 if restored:
                     await self.ctx.event("mcp_reconnected", tool_count=len(self.tools))
+                    if self.on_connected is not None:
+                        try:
+                            await self.on_connected()
+                        except Exception as exc:
+                            self.last_error = f"refresh: {type(exc).__name__}: {exc}"
 
     async def status(self) -> dict[str, Any]:
         return {

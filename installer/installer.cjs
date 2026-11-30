@@ -533,14 +533,16 @@ async function relocateVenv(venvDir, sourceDir) {
 }
 
 // A prebuilt venv is only useful if its compiled wheels match the interpreter
-// on this machine. Probe the real imports the backend needs at startup.
+// on this machine. Probe the real imports both the backend and the local
+// LangGraph agent need at startup, so an old venv missing the agent packages is
+// upgraded instead of being reused.
 async function venvUsable(venvDir) {
   const python = path.join(venvDir, 'bin', 'python')
   if (!exists(python)) return false
   try {
     const result = await runAsync(python, [
-      '-c', 'import sys; import uvicorn, fastapi, aiosqlite; print("%d.%d" % sys.version_info[:2])',
-    ], { timeout: 20000 })
+      '-c', 'import sys; import uvicorn, fastapi, aiosqlite, langgraph, langchain_aws, langchain_mcp_adapters, langchain_openai, mcp; print("%d.%d" % sys.version_info[:2])',
+    ], { timeout: 30000 })
     return Boolean(result)
   } catch {
     return false
@@ -1088,10 +1090,16 @@ async function install(options, send) {
 
     () => componentStep(send, installDir, 'Installing Python backend', 'backend', {
       purge: [path.join(installDir, 'python'), path.join(installDir, 'wheels')],
-      // Same principle: refresh backend source when the payload changed.
+      // Same principle: refresh backend source when the payload changed. The
+      // local agent ships in the same python/ tree, so its source must match
+      // too — otherwise an old agent survives an upgrade because only the
+      // backend directory was compared.
       done: () => backendCodeMatches(
         path.join(installDir, 'python', 'backend'),
         path.join(layout.python, 'backend'),
+      ) && backendCodeMatches(
+        path.join(installDir, 'python', 'langgraph-agent'),
+        path.join(layout.python, 'langgraph-agent'),
       ),
     }, async () => {
       await copyTree(layout.python, path.join(installDir, 'python'), [

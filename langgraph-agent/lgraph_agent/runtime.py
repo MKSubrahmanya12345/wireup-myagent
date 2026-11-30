@@ -104,12 +104,16 @@ class AgentRuntime:
         self.graphs: dict[str, Any] = {}
         self._sinks: dict[str, EventSink] = {}
         self._lock = asyncio.Lock()
+        self._refresh_lock = asyncio.Lock()
 
     async def initialize(self) -> None:
         self.ctx.skills = self.skills
         self.ctx.question_handler = self._ask
         self.ctx.subagent_runner = self._subagent
         self.ctx.emit = self._emit
+        self._build_graphs()
+
+    def _build_graphs(self) -> None:
         self.graphs = {
             agent: build_graph(
                 self.model,
@@ -118,6 +122,34 @@ class AgentRuntime:
             )
             for agent in ("build", "plan", "explore", "general", "verify")
         }
+
+    async def refresh(self) -> None:
+        """Rebuild the tool list and compiled graphs.
+
+        The graph binds its tools at compile time, so a WireUp MCP connection
+        that arrives after startup (the backend boots in parallel) would
+        otherwise never be visible: the agent kept the empty 23-tool snapshot
+        and told the model the wireup_* tools did not exist.
+        """
+        async with self._refresh_lock:
+            await self.registry.rebuild()
+            self.skills = discover(self.settings)
+            self.ctx.skills = self.skills
+            self._build_graphs()
+
+    async def _ensure_tools(self) -> None:
+        """Make a late/recovered MCP connection usable on the next turn."""
+        mcp = self.registry.mcp
+        if not mcp.connected:
+            timeout = float(os.getenv("MCP_CONNECT_TIMEOUT_S", "10"))
+            try:
+                await asyncio.wait_for(mcp.connect(), timeout=timeout)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                pass
+        if mcp.connected and not any(
+            tool.name.startswith("wireup_") for tool in self.registry.tools
+        ):
+            await self.refresh()
 
     async def _emit(self, event: dict[str, Any]) -> None:
         sinks = list(self._sinks.values())
@@ -154,6 +186,12 @@ class AgentRuntime:
                 "Never write code with a WireUp tool.",
                 "Refresh revision before every WireUp mutation; serialize circuit mutations.",
                 "On an explicit board request (e.g. 'add an esp32') with no board selected, set ESP32-S3 immediately unless another board was named; do not stop to ask which one.",
+                "Adding or changing a board or component is a single WireUp MCP call "
+                "(wireup_set_board / wireup_add_component). Call it directly — do not "
+                "delegate it to a subagent, inspect the filesystem, or load a skill for it.",
+                "If wireup_status reports a currentProject, that is the project open in the "
+                "canvas. Edit it with wireup_set_board / wireup_add_component; never call "
+                "wireup_create_project while a project is open.",
             ],
             mcp_connected=self.registry.mcp.connected,
         )
@@ -173,6 +211,7 @@ class AgentRuntime:
         existing = session.task
         if existing and not existing.done():
             existing.cancel()
+        await self._ensure_tools()
         session.add("user", text)
         # MCP tool calls need the active conversation ID to resolve their tenant.
         # A ContextVar is copied into the turn's task and its children, so

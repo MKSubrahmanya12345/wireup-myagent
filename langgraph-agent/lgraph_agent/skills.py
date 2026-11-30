@@ -28,12 +28,14 @@ def discover(settings: Settings) -> dict[str, dict[str, Any]]:
     for item in settings.skill_dirs:
         path = Path(item).expanduser()
         roots.append(path if path.is_absolute() else AGENT_DIR / path)
+    # Only skills that ship with WireUp (or are explicitly listed in SKILL_DIRS)
+    # are advertised. The agent's own global OpenCode/Claude skill directories
+    # are deliberately excluded: they carry unrelated skills (e.g. `neon`,
+    # `apple-design`) that a hardware agent must never pick up.
     roots += [
         REPO_ROOT / ".agents" / "skills",
         REPO_ROOT / ".opencode" / "skills",
         REPO_ROOT / ".claude" / "skills",
-        Path.home() / ".config" / "opencode" / "skills",
-        Path.home() / ".agents" / "skills",
     ]
     found: dict[str, dict[str, Any]] = {}
     for root in roots:

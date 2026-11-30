@@ -59,6 +59,8 @@ WireUp exposes MCP TOOLS, not resources or templates. An empty resources/list is
 
 To change the board of the existing project, call wireup_set_board with the new board id. It keeps wiring and marks the firmware stale. NEVER create a new project, call add_component with a board type, or try to remove the board component — those paths fail or lose the project and its browser runtime attachment. After any board or firmware change, call compile_firmware before run_simulation.
 
+When wireup_status reports a currentProject, that project is the one open in the canvas: every board, component, wiring, firmware and simulation change must target it. NEVER call wireup_create_project in that situation — use wireup_set_board / wireup_add_component / wireup_modify_component so the canvas updates. Only call wireup_create_project when there is no current project and the user asked for one.
+
 For the MicroPython emulator, firmware must publish /wireup/state as key|value lines, with booted|true in the first state, before it loops.
 """
 
@@ -647,7 +649,7 @@ def _summary(project: dict[str, Any]) -> dict[str, Any]:
 class MCPToolRuntime:
     """Per-MCP-session state machine for OpenCode hardware engineering."""
 
-    def __init__(self, service=None, owner_id: str | None = None):
+    def __init__(self, service=None, owner_id: str | None = None, session_id: str | None = None):
         self.service = service or default_service
         self.project_id: str | None = None
         self.owner_id: str | None = owner_id
@@ -660,6 +662,35 @@ class MCPToolRuntime:
         self.serial_cursor = 0
         self.observation_reads: dict[str, int] = {}
         self.successful_tools: dict[str, int] = {}
+        # The dock names a conversation `wireup-<projectId>[-<epoch>]`. Binding
+        # here is what makes the agent edit the project that is actually open in
+        # the canvas instead of creating a fresh project of its own.
+        self.session_id = session_id or ''
+        self._session_project_adopted = False
+
+    def _session_project_id(self) -> str | None:
+        raw = (self.session_id or '').strip()
+        if not raw.startswith('wireup-'):
+            return None
+        candidate = raw[len('wireup-'):].split('-', 1)[0].strip()
+        if not candidate or candidate in {'global', 'default'}:
+            return None
+        return candidate
+
+    async def adopt_session_project(self) -> None:
+        """Select the canvas project named by this conversation, once."""
+        if self.project_id or self._session_project_adopted:
+            return
+        project_id = self._session_project_id()
+        if not project_id:
+            return
+        self._session_project_adopted = True
+        try:
+            await self.select_project(project_id)
+        except Exception:
+            # A stale/foreign id must not break every tool call; the agent can
+            # still fall back to list_projects/select_project.
+            self.project_id = None
 
     def _reset_project_state(self):
         self.project_read = False
@@ -820,6 +851,30 @@ class MCPToolRuntime:
         }
 
     async def create_project(self, name: str = 'Untitled circuit', board: str = 'unselected') -> dict[str, Any]:
+        await self.adopt_session_project()
+        if self.project_id and self.project_id == self._session_project_id():
+            # This conversation is bound to the project that is open in the
+            # canvas. Creating a second project would silently detach the agent
+            # from what the user is looking at, so apply the request to the open
+            # project instead. A genuinely new project can be started from the
+            # UI (or from a conversation that is not bound to a project).
+            if board and board != 'unselected':
+                result = await self.execute('set_board', {'board': board})
+                note = (
+                    f'A project is already open in the canvas ({self.project_id}); '
+                    f'applied board {board} to it instead of creating a new project.'
+                )
+            else:
+                result = await self.select_project(self.project_id)
+                note = (
+                    f'A project is already open in the canvas ({self.project_id}); '
+                    'kept using it instead of creating a new project.'
+                )
+            return {
+                **result,
+                'status': 'using_open_project',
+                'note': note,
+            }
         owner_id = await self._resolve_owner_id()
         if owner_id:
             project = await self.service.create_project_multitenant(name, board, owner_id)
@@ -833,6 +888,9 @@ class MCPToolRuntime:
         }
 
     async def status(self) -> dict[str, Any]:
+        # The dock names the conversation after the project open in the canvas;
+        # adopt it so status reports that project instead of "nothing selected".
+        await self.adopt_session_project()
         # Mirror the same explicit owner fallback that workspace tools use, so
         # status does not falsely tell OpenCode to stop when the deployment is
         # configured with a fixed MCP owner.
@@ -869,6 +927,10 @@ class MCPToolRuntime:
         }
 
     async def execute(self, name: str, args: dict[str, Any]) -> Any:
+        # Bind the project open in the UI before any tool runs. Without this the
+        # runtime starts unbound and every "add a board" turned into a brand new
+        # project the canvas never followed.
+        await self.adopt_session_project()
         if name == 'calculator' and not self.project_id:
             from backend.wireup.hardware.hardware import calculator
             return calculator(args['expression'])
@@ -1388,7 +1450,7 @@ class MCPRegistry:
             if runtime is not None:
                 self._sessions.move_to_end(key)
                 return runtime
-            runtime = MCPToolRuntime(service=self.service, owner_id=owner_id)
+            runtime = MCPToolRuntime(service=self.service, owner_id=owner_id, session_id=session_id)
             self._sessions[key] = runtime
             while len(self._sessions) > MAX_SESSIONS:
                 self._sessions.popitem(last=False)

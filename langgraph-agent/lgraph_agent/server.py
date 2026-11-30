@@ -97,6 +97,13 @@ class AgentApp:
         await self.registry.build()
         self.runtime = AgentRuntime(self.settings, self.ctx, self.registry, self.model)
         await self.runtime.initialize()
+        # If MCP came up before the runtime existed, make sure the graphs use
+        # it; otherwise the watcher's reconnect callback repairs this later.
+        self.mcp.on_connected = self.runtime.refresh
+        if self.mcp.connected and not any(
+            tool.name.startswith("wireup_") for tool in self.registry.tools
+        ):
+            await self.runtime.refresh()
 
     async def shutdown(self) -> None:
         await self.mcp.close()
@@ -417,8 +424,7 @@ async def tools(_: Identity = Depends(agent_app.require_user)) -> dict[str, Any]
 async def reconnect(_: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
     connected = await agent_app.mcp.connect()
     if connected:
-        await agent_app.registry.rebuild()
-        await _runtime().initialize()
+        await _runtime().refresh()
     return {"connected": connected, "status": await agent_app.mcp.status()}
 
 
