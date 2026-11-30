@@ -110,7 +110,8 @@ creates accounts in the agent's `/admin`. See `RENDER_DEPLOYMENT.md` and
 ## Releases
 
 Push a version tag (e.g. `v0.1.0`) or run either workflow manually from the
-Actions tab. Two GitHub Releases are published:
+Actions tab. Both workflows attach their assets to the **same release tag**
+(e.g. `v0.1.0`), so one Releases page has every installer:
 
 - **Windows** (`release-windows.yml`): `WireUp-Windows-Installer-x64.zip` —
   extract it and run `WireUp Installer.exe` (or `Install WireUp.cmd`). The

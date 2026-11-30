@@ -50,3 +50,4 @@ jobs:
           name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Windows installer {0}', github.run_number) }}
           files: release/WireUp-Windows-Installer-x64.zip
           generate_release_notes: true
+          overwrite_files: true
