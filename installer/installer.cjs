@@ -207,12 +207,16 @@ function sourceLayout() {
     process.env.WIREUP_QEMU_XTENSA || '',
     path.join(base, 'qemu', 'qemu-system-xtensa'),
   ])
+  const pythonEnv = firstExisting([
+    path.join(base, 'python-env'),
+    path.join(base, 'python', '.venv'),
+  ])
   const pythonRuntime = firstExisting([
     path.join(base, 'python-runtime', 'python.exe'),
     path.join(base, 'python-runtime', 'bin', 'python'),
   ])
   const getPip = path.join(base, 'python-runtime', 'get-pip.py')
-  return { root, resources, payload, base, app, python, wheels, bin, arduino, qemu, pythonRuntime, getPip }
+  return { root, resources, payload, base, app, python, pythonEnv, wheels, bin, arduino, qemu, pythonRuntime, getPip }
 }
 
 async function runAsync(command, args, options = {}) {
@@ -291,6 +295,43 @@ async function saveState(installDir, state) {
   }
 }
 
+// Component steps now run concurrently, so read-modify-write of the manifest
+// must be serialized or two workers would clobber each other's status.
+let stateWriteChain = Promise.resolve()
+async function updateComponentState(installDir, key, value) {
+  const operation = stateWriteChain.then(async () => {
+    const state = await loadState(installDir)
+    state[key] = value
+    await saveState(installDir, state)
+  })
+  stateWriteChain = operation.catch(() => {})
+  return operation
+}
+
+async function parallelSteps(tasks) {
+  const results = await Promise.allSettled(tasks.map(task => task()))
+  const failure = results.find(result => result.status === 'rejected')
+  if (failure) throw failure.reason
+}
+
+async function mapWithConcurrency(items, limit, worker) {
+  let cursor = 0
+  let firstError = null
+  const count = Math.max(1, Math.min(limit, items.length))
+  await Promise.all(Array.from({ length: count }, async () => {
+    while (true) {
+      const index = cursor++
+      if (index >= items.length) return
+      try {
+        await worker(items[index], index)
+      } catch (error) {
+        if (!firstError) firstError = error
+      }
+    }
+  }))
+  if (firstError) throw firstError
+}
+
 async function purgePaths(targets, send, label) {
   if (typeof targets === 'function') {
     await targets(send, label)
@@ -343,17 +384,14 @@ async function componentStep(send, installDir, name, key, opts, fn) {
   }
 
   emit(send, 'step', { name, status: 'running' })
-  state[key] = { status: 'running', at: new Date().toISOString() }
-  await saveState(installDir, state)
+  await updateComponentState(installDir, key, { status: 'running', at: new Date().toISOString() })
   try {
     const result = await fn()
-    state[key] = { status: 'done', at: new Date().toISOString() }
-    await saveState(installDir, state)
+    await updateComponentState(installDir, key, { status: 'done', at: new Date().toISOString() })
     emit(send, 'step', { name, status: 'done' })
     return result
   } catch (error) {
-    state[key] = { status: 'error', at: new Date().toISOString(), message: error.message }
-    await saveState(installDir, state)
+    await updateComponentState(installDir, key, { status: 'error', at: new Date().toISOString(), message: error.message })
     emit(send, 'step', { name, status: 'error', message: error.message })
     throw error
   }
@@ -413,6 +451,182 @@ async function copyTree(source, destination, ignore = []) {
     } else {
       await fsp.rm(path.join(destination, name), { recursive: true, force: true })
     }
+  }
+}
+
+// A venv built on the release runner points at that runner's Python via
+// symlinks, shebangs, and pyvenv.cfg. After copying it into the user's install
+// dir, rebind all three to the local interpreter so no build-machine path is
+// needed at runtime.
+async function localPythonExecutable() {
+  if (process.env.WIREUP_PYTHON && exists(process.env.WIREUP_PYTHON)) {
+    return path.resolve(process.env.WIREUP_PYTHON)
+  }
+  for (const command of ['python3', 'python']) {
+    try {
+      const value = await runAsync(command, ['-c', 'import sys; print(sys.executable)'], { timeout: 10000 })
+      if (value && exists(value)) return value
+    } catch {
+      // Try the next interpreter name.
+    }
+  }
+  return IS_WINDOWS ? null : '/usr/bin/python3'
+}
+
+async function relocateVenv(venvDir, sourceDir) {
+  const bin = path.join(venvDir, 'bin')
+  const venvPython = path.join(bin, 'python')
+  const localPython = await localPythonExecutable()
+  let entries = []
+  try {
+    entries = await fsp.readdir(bin, { withFileTypes: true })
+  } catch {
+    return
+  }
+
+  for (const entry of entries) {
+    if (!entry.isFile() && !entry.isSymbolicLink()) continue
+    const target = path.join(bin, entry.name)
+
+    if (entry.isSymbolicLink()) {
+      // Never write through a symlink — that would clobber the system Python.
+      if (!/^python/.test(entry.name)) continue
+      let link
+      try { link = await fsp.readlink(target) } catch { continue }
+      if (path.isAbsolute(link) && !link.startsWith(venvDir + path.sep) && localPython) {
+        await fsp.unlink(target)
+        await fsp.symlink(localPython, target)
+      }
+      continue
+    }
+
+    let content
+    try {
+      content = await fsp.readFile(target, 'utf8')
+    } catch {
+      continue
+    }
+    if (!content.startsWith('#!')) continue
+    const firstLine = content.slice(0, content.indexOf('\n'))
+    if (!sourceDir || !firstLine.includes(sourceDir)) {
+      if (!/python/.test(firstLine)) continue
+    }
+    const newline = content.includes('\r\n') ? '\r\n' : '\n'
+    const rest = content.slice(content.indexOf('\n') + 1)
+    const mode = (await fsp.stat(target)).mode
+    await fsp.writeFile(target, `#!${venvPython}${newline}${rest}`, { mode })
+  }
+
+  const cfg = path.join(venvDir, 'pyvenv.cfg')
+  try {
+    const original = await fsp.readFile(cfg, 'utf8')
+    const home = localPython ? path.dirname(localPython) : path.dirname(process.execPath)
+    const executable = localPython || venvPython
+    const patched = original
+      .replace(/^home\s*=.*$/m, `home = ${home}`)
+      .replace(/^executable\s*=.*$/m, `executable = ${executable}`)
+      .replace(/^command\s*=.*$/m, `command = ${executable} -m venv`)
+    await fsp.writeFile(cfg, patched)
+  } catch {
+    // Older Python versions may omit pyvenv.cfg fields; not fatal.
+  }
+}
+
+// A prebuilt venv is only useful if its compiled wheels match the interpreter
+// on this machine. Probe the real imports the backend needs at startup.
+async function venvUsable(venvDir) {
+  const python = path.join(venvDir, 'bin', 'python')
+  if (!exists(python)) return false
+  try {
+    const result = await runAsync(python, [
+      '-c', 'import sys; import uvicorn, fastapi, aiosqlite; print("%d.%d" % sys.version_info[:2])',
+    ], { timeout: 20000 })
+    return Boolean(result)
+  } catch {
+    return false
+  }
+}
+
+async function installPythonEnvironment(installDir, layout, send, venvDir) {
+  const stagedPython = layout.python || installDir
+  const requirements = firstExisting([
+    path.join(stagedPython, 'backend', 'requirements.txt'),
+    path.join(installDir, 'python', 'backend', 'requirements.txt'),
+  ])
+  if (!requirements) throw new Error('Backend requirements.txt is missing from the payload.')
+  const wheels = firstExisting([layout.wheels, path.join(installDir, 'wheels')])
+
+  if (IS_WINDOWS) {
+    if (!layout.pythonRuntime) throw new Error('Bundled Python runtime is missing.')
+    await copyTree(path.dirname(layout.pythonRuntime), path.join(installDir, 'python-runtime'))
+    const python = path.join(installDir, 'python-runtime', 'python.exe')
+    const getPip = path.join(installDir, 'python-runtime', 'get-pip.py')
+    await runCommand(python, [getPip, '--no-warn-script-location'], {}, send, 'Bootstrap pip')
+    if (wheels) {
+      try {
+        await runCommand(python, [
+          '-m', 'pip', 'install', '--no-index', '--find-links', wheels, '-r', requirements,
+        ], {}, send, 'Install Python packages from bundle')
+        return
+      } catch (offlineError) {
+        emit(send, 'log', {
+          level: 'warn',
+          line: `${offlineError.message}; retrying from PyPI.`,
+          step: 'Python packages',
+        })
+      }
+    }
+    await runCommand(python, ['-m', 'pip', 'install', '-r', requirements], {}, send, 'Install Python packages online')
+    return
+  }
+
+  if (layout.pythonEnv) {
+    try {
+      await copyTree(layout.pythonEnv, venvDir)
+      await relocateVenv(venvDir, layout.pythonEnv)
+      if (await venvUsable(venvDir)) {
+        emit(send, 'log', {
+          level: 'out',
+          line: 'Using prebuilt Python environment — skipped venv creation and pip.',
+          step: 'Creating Python environment',
+        })
+        return
+      }
+      emit(send, 'log', {
+        level: 'warn',
+        line: 'Prebuilt Python environment does not match this system; rebuilding it locally.',
+        step: 'Creating Python environment',
+      })
+    } catch (error) {
+      emit(send, 'log', {
+        level: 'warn',
+        line: `Could not use the prebuilt Python environment (${error.message}); rebuilding it locally.`,
+        step: 'Creating Python environment',
+      })
+    }
+    await fsp.rm(venvDir, { recursive: true, force: true }).catch(() => {})
+  }
+
+  await runCommand('python3', ['-m', 'venv', venvDir], {}, send, 'Create Python venv')
+  const pip = path.join(venvDir, 'bin', 'pip')
+  if (wheels) {
+    try {
+      await runCommand(pip, [
+        'install', '--no-index', '--find-links', wheels, '-r', requirements,
+      ], {}, send, 'Install Python packages from bundle')
+    } catch (offlineError) {
+      emit(send, 'log', {
+        level: 'warn',
+        line: `${offlineError.message}; retrying from PyPI.`,
+        step: 'Python packages',
+      })
+      await runCommand(pip, ['install', '-r', requirements], {}, send, 'Install Python packages online')
+    }
+  } else {
+    await runCommand(pip, ['install', '-r', requirements], {}, send, 'Install Python packages online')
+  }
+  if (!exists(path.join(venvDir, 'bin', 'python'))) {
+    throw new Error('Python venv was not created correctly.')
   }
 }
 
@@ -780,17 +994,18 @@ async function install(options, send) {
 
   // Publish the full step plan up front so the UI can show granular progress
   // (especially the long Arduino core/library downloads) instead of one bar.
+  const systemDepsNeeded = !IS_WINDOWS
+    && options.installSystemDeps
+    && Boolean(normalized.missingSystemPackages?.length)
   const plan = [
     'Preparing folders',
     'Installing WireUp desktop app',
     'Installing Python backend',
     'Installing bundled tools',
-    'Writing configuration',
     'Creating Python environment',
   ]
-  if (!IS_WINDOWS && options.installSystemDeps && normalized.missingSystemPackages?.length) {
-    plan.push('Installing system packages')
-  }
+  if (systemDepsNeeded) plan.push('Installing system packages')
+  plan.push('Writing configuration')
   plan.push('Preparing Arduino CLI')
   for (const core of ARDUINO_CORES) plan.push(`Arduino core ${core}`)
   for (const library of ARDUINO_LIBRARIES) plan.push(`Arduino library ${library}`)
@@ -813,32 +1028,6 @@ async function install(options, send) {
 
   const appBinary = path.join(installDir, 'app', IS_WINDOWS ? 'wireup-mcp.exe' : 'wireup-mcp')
 
-  await componentStep(send, installDir, 'Installing WireUp desktop app', 'app', {
-    purge: [path.join(installDir, 'app')],
-    // Reinstall whenever the installed app code differs from the payload, so
-    // running the installer over an older version actually updates it instead
-    // of skipping (the old `exists(appBinary)` check left stale code behind).
-    done: () => appCodeMatches(path.join(installDir, 'app'), layout.app),
-  }, async () => {
-    await copyTree(layout.app, path.join(installDir, 'app'))
-  })
-
-  await componentStep(send, installDir, 'Installing Python backend', 'backend', {
-    purge: [path.join(installDir, 'python'), path.join(installDir, 'wheels')],
-    // Same principle: refresh backend source when the payload changed.
-    done: () => backendCodeMatches(
-      path.join(installDir, 'python', 'backend'),
-      path.join(layout.python, 'backend'),
-    ),
-  }, async () => {
-    await copyTree(layout.python, path.join(installDir, 'python'), [
-      '.venv', 'node_modules', '__pycache__', 'tests', '.git',
-    ])
-    if (layout.wheels) {
-      await copyTree(layout.wheels, path.join(installDir, 'wheels'))
-    }
-  })
-
   const bundledToolNames = IS_WINDOWS
     ? ['arduino-cli.exe', 'opencode.exe']
     : ['arduino-cli', 'opencode', 'qemu-system-xtensa']
@@ -847,35 +1036,96 @@ async function install(options, send) {
   const toolBundled = name => name === 'qemu-system-xtensa'
     ? Boolean(layout.qemu)
     : Boolean(layout.bin) && exists(path.join(layout.bin, name))
-  await componentStep(send, installDir, 'Installing bundled tools', 'tools', {
-    purge: [path.join(installDir, 'bin')],
-    done: () => bundledToolNames.every(name => !toolBundled(name) || exists(path.join(installDir, 'bin', name))),
-  }, async () => {
-    const toolSources = IS_WINDOWS ? {
-      'arduino-cli.exe': path.join(layout.bin || '', 'arduino-cli.exe'),
-      'opencode.exe': path.join(layout.bin || '', 'opencode.exe'),
-    } : {
-      'arduino-cli': path.join(layout.bin || '', 'arduino-cli'),
-      opencode: path.join(layout.bin || '', 'opencode'),
-      'qemu-system-xtensa': layout.qemu,
-    }
-    for (const [name, source] of Object.entries(toolSources)) {
-      if (!source || !exists(source)) continue
-      const target = path.join(installDir, 'bin', name)
-      await fsp.copyFile(source, target)
-      await fsp.chmod(target, 0o755)
-    }
-    if (layout.arduino) {
-      await copyTree(layout.arduino, path.join(installDir, 'resources', 'arduino15'), ['staging'])
-    }
-  })
+  const venvDir = path.join(installDir, 'backend', '.venv')
+  const python = IS_WINDOWS
+    ? path.join(installDir, 'python-runtime', 'python.exe')
+    : path.join(venvDir, 'bin', 'python')
 
   // Native ESP32 emulation finds QEMU through WIREUP_QEMU_XTENSA; the
   // installed layout has no vendor/qemu tree, so point the backend at the
-  // binary we just staged (Linux only today — the Windows payload has no QEMU).
+  // binary we staged with the other bundled tools.
   if (layout.qemu) {
     env.WIREUP_QEMU_XTENSA = path.join(installDir, 'bin', IS_WINDOWS ? 'qemu-system-xtensa.exe' : 'qemu-system-xtensa')
   }
+
+  // These workers touch separate install directories, so run them together.
+  // The Python worker prefers the prebuilt venv and needs no backend copy.
+  const installTasks = [
+    () => componentStep(send, installDir, 'Installing WireUp desktop app', 'app', {
+      purge: [path.join(installDir, 'app')],
+      // Reinstall whenever the installed app code differs from the payload, so
+      // running the installer over an older version actually updates it instead
+      // of skipping (the old `exists(appBinary)` check left stale code behind).
+      done: () => appCodeMatches(path.join(installDir, 'app'), layout.app),
+    }, async () => {
+      await copyTree(layout.app, path.join(installDir, 'app'))
+    }),
+
+    () => componentStep(send, installDir, 'Installing Python backend', 'backend', {
+      purge: [path.join(installDir, 'python'), path.join(installDir, 'wheels')],
+      // Same principle: refresh backend source when the payload changed.
+      done: () => backendCodeMatches(
+        path.join(installDir, 'python', 'backend'),
+        path.join(layout.python, 'backend'),
+      ),
+    }, async () => {
+      await copyTree(layout.python, path.join(installDir, 'python'), [
+        '.venv', 'node_modules', '__pycache__', 'tests', '.git',
+      ])
+      if (layout.wheels) {
+        await copyTree(layout.wheels, path.join(installDir, 'wheels'))
+      }
+    }),
+
+    () => componentStep(send, installDir, 'Installing bundled tools', 'tools', {
+      purge: [path.join(installDir, 'bin')],
+      done: () => bundledToolNames.every(name => !toolBundled(name) || exists(path.join(installDir, 'bin', name))),
+    }, async () => {
+      const toolSources = IS_WINDOWS ? {
+        'arduino-cli.exe': path.join(layout.bin || '', 'arduino-cli.exe'),
+        'opencode.exe': path.join(layout.bin || '', 'opencode.exe'),
+      } : {
+        'arduino-cli': path.join(layout.bin || '', 'arduino-cli'),
+        opencode: path.join(layout.bin || '', 'opencode'),
+        'qemu-system-xtensa': layout.qemu,
+      }
+      for (const [name, source] of Object.entries(toolSources)) {
+        if (!source || !exists(source)) continue
+        const target = path.join(installDir, 'bin', name)
+        await fsp.copyFile(source, target)
+        await fsp.chmod(target, 0o755)
+      }
+      if (layout.arduino) {
+        await copyTree(layout.arduino, path.join(installDir, 'resources', 'arduino15'), ['staging'])
+      }
+    }),
+
+    () => componentStep(send, installDir, 'Creating Python environment', 'python-env', {
+      purge: IS_WINDOWS ? [path.join(installDir, 'python-runtime')] : [venvDir],
+      done: () => IS_WINDOWS
+        ? exists(path.join(installDir, 'python-runtime', 'python.exe'))
+        : venvUsable(venvDir),
+    }, async () => {
+      await installPythonEnvironment(installDir, layout, send, venvDir)
+    }),
+  ]
+
+  if (systemDepsNeeded) {
+    installTasks.push(() => step(send, 'Installing system packages', async () => {
+      const names = normalized.missingSystemPackages
+      try {
+        await runCommand('pkexec', ['apt-get', 'install', '-y', ...names], {}, send, 'System packages')
+      } catch (error) {
+        emit(send, 'log', {
+          level: 'warn',
+          line: `${error.message}. Run manually: sudo apt-get install -y ${names.join(' ')}`,
+          step: 'System packages',
+        })
+      }
+    }))
+  }
+
+  await parallelSteps(installTasks)
 
   await step(send, 'Writing configuration', async () => {
     await fsp.writeFile(path.join(installDir, envName), envFileContent(env, installDir), { mode: 0o600 })
@@ -911,89 +1161,37 @@ async function install(options, send) {
     }
   })
 
-  const venvDir = path.join(installDir, 'backend', '.venv')
-  await componentStep(send, installDir, 'Creating Python environment', 'python-env', {
-    purge: IS_WINDOWS ? [path.join(installDir, 'python-runtime')] : [venvDir],
-    done: () => exists(IS_WINDOWS
-      ? path.join(installDir, 'python-runtime', 'python.exe')
-      : path.join(venvDir, 'bin', 'python')),
-  }, async () => {
-    const requirements = path.join(installDir, 'python', 'backend', 'requirements.txt')
-    if (IS_WINDOWS) {
-      if (!layout.pythonRuntime) throw new Error('Bundled Python runtime is missing.')
-      await copyTree(path.dirname(layout.pythonRuntime), path.join(installDir, 'python-runtime'))
-      const python = path.join(installDir, 'python-runtime', 'python.exe')
-      const getPip = path.join(installDir, 'python-runtime', 'get-pip.py')
-      await runCommand(python, [getPip, '--no-warn-script-location'], {}, send, 'Bootstrap pip')
-      try {
-        await runCommand(python, [
-          '-m', 'pip', 'install', '--no-index', '--find-links', path.join(installDir, 'wheels'), '-r', requirements,
-        ], {}, send, 'Install Python packages from bundle')
-      } catch (offlineError) {
-        emit(send, 'log', { level: 'warn', line: `${offlineError.message}; retrying from PyPI.`, step: 'Python packages' })
-        await runCommand(python, ['-m', 'pip', 'install', '-r', requirements], {}, send, 'Install Python packages online')
-      }
-      return
-    }
-
-    const venvPython = path.join(venvDir, 'bin', 'python')
-    await runCommand('python3', ['-m', 'venv', venvDir], {}, send, 'Create Python venv')
-    const wheels = path.join(installDir, 'wheels')
-    try {
-      await runCommand(path.join(venvDir, 'bin', 'pip'), [
-        'install', '--no-index', '--find-links', wheels, '-r', requirements,
-      ], {}, send, 'Install Python packages from bundle')
-    } catch (offlineError) {
-      emit(send, 'log', { level: 'warn', line: `${offlineError.message}; retrying from PyPI.`, step: 'Python packages' })
-      await runCommand(path.join(venvDir, 'bin', 'pip'), [
-        'install', '-r', requirements,
-      ], {}, send, 'Install Python packages online')
-    }
-    if (!exists(venvPython)) throw new Error('Python venv was not created correctly.')
-  })
-
-  if (!IS_WINDOWS && options.installSystemDeps && normalized.missingSystemPackages?.length) {
-    await step(send, 'Installing system packages', async () => {
-      const names = normalized.missingSystemPackages
-      try {
-        await runCommand('pkexec', ['apt-get', 'install', '-y', ...names], {}, send, 'System packages')
-      } catch (error) {
-        emit(send, 'log', {
-          level: 'warn',
-          line: `${error.message}. Run manually: sudo apt-get install -y ${names.join(' ')}`,
-          step: 'System packages',
-        })
-      }
-    })
-  }
-
   await step(send, 'Preparing Arduino CLI', async () => {
     const cli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
     await prepareArduino(cli, env, send)
   })
 
   const arduinoCli = path.join(installDir, 'bin', IS_WINDOWS ? 'arduino-cli.exe' : 'arduino-cli')
+  const arduinoItems = [
+    ...ARDUINO_CORES.map(name => ({ kind: 'core', name })),
+    ...ARDUINO_LIBRARIES.map(name => ({ kind: 'lib', name })),
+  ]
 
-  for (const core of ARDUINO_CORES) {
-    await componentStep(send, installDir, `Arduino core ${core}`, `arduino-core-${core}`, {
-      purge: (send, label) => purgeArduinoItem(arduinoCli, env, 'core', core, send),
-      done: async () => arduinoItemInstalled(await arduinoList(arduinoCli, env, 'core'), core),
-    }, async () => {
-      await installArduinoItem(arduinoCli, env, send, 'core', core)
-    })
-  }
-
-  for (const library of ARDUINO_LIBRARIES) {
-    await componentStep(send, installDir, `Arduino library ${library}`, `arduino-lib-${library}`, {
-      purge: (send, label) => purgeArduinoItem(arduinoCli, env, 'lib', library, send),
-      done: async () => arduinoItemInstalled(await arduinoList(arduinoCli, env, 'lib'), library),
-    }, async () => {
-      await installArduinoItem(arduinoCli, env, send, 'lib', library)
-    })
-  }
+  // Arduino shares one cache/data directory, so cap its concurrency instead of
+  // firing every core and library at once. Database init and serial setup do
+  // not touch that cache and run alongside the downloads.
+  const tailTasks = [
+    () => mapWithConcurrency(arduinoItems, 2, async ({ kind, name }) => {
+      const label = kind === 'core' ? 'Arduino core' : 'Arduino library'
+      await componentStep(send, installDir, `${label} ${name}`, `arduino-${kind}-${name}`, {
+        purge: (send, label) => purgeArduinoItem(arduinoCli, env, kind, name, send),
+        done: async () => arduinoItemInstalled(await arduinoList(arduinoCli, env, kind), name),
+      }, async () => {
+        await installArduinoItem(arduinoCli, env, send, kind, name)
+      })
+    }),
+    () => step(send, 'Initializing database and login keys', async () => {
+      await initializeDatabase(python, normalized, env, send)
+    }),
+  ]
 
   if (!IS_WINDOWS) {
-    await step(send, 'Configuring serial access', async () => {
+    tailTasks.push(() => step(send, 'Configuring serial access', async () => {
       try {
         await runCommand('pkexec', ['usermod', '-aG', 'dialout', os.userInfo().username], {}, send, 'Serial access')
         emit(send, 'log', {
@@ -1008,16 +1206,10 @@ async function install(options, send) {
           step: 'Serial access',
         })
       }
-    })
+    }))
   }
 
-  const python = IS_WINDOWS
-    ? path.join(installDir, 'python-runtime', 'python.exe')
-    : path.join(installDir, 'backend', '.venv', 'bin', 'python')
-
-  await step(send, 'Initializing database and login keys', async () => {
-    await initializeDatabase(python, normalized, env, send)
-  })
+  await parallelSteps(tailTasks)
 
   await step(send, 'Verifying installation', async () => {
     const required = [

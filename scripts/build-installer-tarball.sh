@@ -128,6 +128,27 @@ else
     -d "$WORK/payload/wheels"
 fi
 
+# Ship a ready-to-use virtualenv so the installer can skip venv creation and
+# pip entirely on machines with a matching Python 3.x. The installer rewrites
+# absolute shebangs/symlinks after copying it into the user's install dir.
+log 'Building the preinstalled Python environment'
+venv_dir="$WORK/payload/python-env"
+rm -rf "$venv_dir"
+python3 -m venv "$venv_dir"
+venv_python="$venv_dir/bin/python"
+if ! "$venv_python" -m pip install \
+  --disable-pip-version-check \
+  --no-index \
+  --find-links "$WORK/payload/wheels" \
+  -r "$WORK/payload/python/backend/requirements.txt"
+then
+  warn 'Bundled wheelhouse was incomplete; retrying the venv build from PyPI.'
+  "$venv_python" -m pip install \
+    --disable-pip-version-check \
+    -r "$WORK/payload/python/backend/requirements.txt"
+fi
+find "$venv_dir" -type d -name __pycache__ -prune -exec rm -rf {} +
+
 log 'Copying the installer UI'
 cp "$ROOT/installer/installer.cjs" "$WORK/installer-app/"
 cp "$ROOT/installer/installer-ipc.cjs" "$WORK/installer-app/"
