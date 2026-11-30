@@ -8,15 +8,19 @@ umask 077
 secret_value() {
   local name="$1"
   local file_name="$2"
+  local min_length="${3:-1}"
   local current="${!name:-}"
-  if [[ -n "$current" ]]; then
+  if (( ${#current} >= min_length )); then
     printf '%s' "$current"
     return
   fi
   local path="/app/data/${file_name}"
   if [[ -s "$path" ]]; then
-    cat "$path"
-    return
+    current="$(cat "$path")"
+    if (( ${#current} >= min_length )); then
+      printf '%s' "$current"
+      return
+    fi
   fi
   local value
   value="$(/opt/agent-venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')"
@@ -30,7 +34,7 @@ if [[ -z "${WIREUP_ACCESS_TOKEN:-}" && -n "${WIREUP_SHARED_SECRET:-}" ]]; then
 fi
 export WIREUP_ACCESS_TOKEN="$(secret_value WIREUP_ACCESS_TOKEN wireup-access-token.txt)"
 export WIREUP_MCP_TOKEN="${WIREUP_MCP_TOKEN:-$WIREUP_ACCESS_TOKEN}"
-export JWT_SECRET_KEY="$(secret_value JWT_SECRET_KEY jwt-secret.txt)"
+export JWT_SECRET_KEY="$(secret_value JWT_SECRET_KEY jwt-secret.txt 32)"
 export AGENT_ADMIN_SECRET="$(secret_value AGENT_ADMIN_SECRET agent-admin-secret.txt)"
 
 # Everything else defaults to the in-container backend, so no second service,
