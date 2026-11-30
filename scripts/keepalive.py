@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Ping hosted WireUp URLs so Render free web services do not idle to sleep.
 
-The Render Blueprint runs this every 14 minutes as the `wireup-keepalive` cron
-job. Any HTTP response (even 401) means the service woke up; only connection
-errors and 5xx responses fail.
+A scheduled job runs this every 14 minutes. Any HTTP response (even 401) means
+the service woke up; only connection errors and 5xx responses fail.
 """
 
 from __future__ import annotations

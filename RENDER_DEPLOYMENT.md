@@ -1,11 +1,10 @@
 # Render deployment: one all-in-one service
 
-Both blueprints create **one** Render web service and **one** Render cron job:
+Both blueprints describe **one** Render web service:
 
-| Resource | Purpose | Image / runtime |
+| Resource | Purpose | Image |
 | --- | --- | --- |
 | `wireup-agent` | WireUp backend + MCP tools + LangGraph agent with email/password login | `langgraph-agent/Dockerfile` |
-| `wireup-keepalive` | Render Cron Job pinging `/health` every 14 minutes | Native Python |
 
 Use the root `render.yaml` when deploying this monorepo, or
 `langgraph-agent/render.yaml` when deploying the self-contained agent repo.
@@ -75,9 +74,10 @@ created them; admins can see all sessions, regular users only their own.
 
 ## 3. Keeping the single service warm
 
-The Blueprint creates a Render Cron Job named `wireup-keepalive`. It runs
-`*/14 * * * *`, pings `https://wireup-agent.onrender.com/health`, and keeps the
-free web service awake. No external crontab or self-ping machine is required.
+`.github/workflows/keepalive.yml` runs on `*/14 * * * *` and pings
+`https://wireup-agent.onrender.com/health`. It is an external GitHub Actions
+cron, so it works with a manually created Render web service — no Blueprint or
+Render cron resource is needed.
 
-`deployment/render/keepalive.crontab` remains as a manual fallback if you ever
-deploy without the Blueprint.
+`deployment/render/keepalive.crontab` remains as a manual fallback outside
+GitHub.

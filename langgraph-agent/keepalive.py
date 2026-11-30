@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Ping the hosted agent so a free/idle web service stays awake.
 
-The Render Blueprint runs this every 14 minutes as the `wireup-keepalive` cron
-job. Any HTTP response (even 401) means the service woke up; only connection
-errors and 5xx responses fail.
+A scheduled job runs this every 14 minutes. Any HTTP response (even 401) means
+the service woke up; only connection errors and 5xx responses fail.
 """
 
 from __future__ import annotations

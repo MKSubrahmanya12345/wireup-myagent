@@ -1,5 +1,5 @@
-# The Render Blueprint now creates the `wireup-keepalive` cron job automatically.
-# This file is only a manual fallback on a machine outside Render:
+# GitHub Actions now runs the 14-minute keepalive for the hosted web service.
+# This file is only a manual fallback outside GitHub:
 # install with: crontab deployment/render/keepalive.crontab
 # Set SELF_PING_URL to the hosted health URL (comma-separated for multiple URLs).
 SHELL=/bin/bash
