@@ -1,6 +1,12 @@
-# Single Render Blueprint: WireUp backend + LangGraph agent in one container.
-# The backend stays on 127.0.0.1:8000 inside the container; only the agent port
-# is published, so tools work without a second service or a public tunnel.
+# WireUp hosted account authority.
+#
+# This is the ONLY hosted service. It verifies email/password accounts and lets
+# the administrator approve or disable them. It does not run the WireUp backend,
+# MCP tools, arduino-cli, or the agent — all of that runs on the user's machine.
+#
+# Deploy target: langgraph-agent/Dockerfile (the slim auth gate).
+# Self-hosting the full stack locally? Use langgraph-agent/Dockerfile.fullstack.
+
 services:
   - type: web
     name: wireup-agent
@@ -15,21 +21,7 @@ services:
       mountPath: /app/data
       sizeGB: 1
     envVars:
-      - key: HOST
-        value: 0.0.0.0
-      # Render injects PORT automatically; do not override it here.
-
-      - key: PROVIDER
-        value: bedrock
-      - key: AWS_REGION
-        value: us-east-1
-      - key: BEDROCK_DEFAULT_MODEL
-        value: moonshotai.kimi-k2.5
-      - key: AWS_ACCESS_KEY_ID
-        sync: false
-      - key: AWS_SECRET_ACCESS_KEY
-        sync: false
-
+      # Render injects PORT and HOST; do not override them here.
       - key: AGENT_ADMIN_EMAIL
         sync: false
       - key: AGENT_ADMIN_PASSWORD
@@ -38,37 +30,11 @@ services:
         generateValue: true
       - key: AGENT_SESSION_HOURS
         value: 12
-
-      - key: WIREUP_DEPLOYMENT
-        value: production
-      - key: WIREUP_PUBLIC_HEALTH
-        value: true
-      - key: WIREUP_MCP_URL
-        value: http://127.0.0.1:8000/api/mcp/http
-      - key: WIREUP_SHARED_SECRET
-        generateValue: true
-      - key: JWT_SECRET_KEY
-        generateValue: true
-      - key: DATABASE_URL
-        value: sqlite+aiosqlite:////app/data/wireup.db
-      - key: WIREUP_DATA_DIR
-        value: /app/data
-      - key: WIREUP_PROJECTS_DIR
-        value: /app/data/wireup-projects
-      - key: BACKEND_PORT
-        value: 8000
-      - key: WIREUP_ALLOWED_ORIGINS
-        sync: false
-      - key: WIREUP_COOKIE_SAMESITE
-        value: none
-      - key: WIREUP_COOKIE_SECURE
-        value: true
-
+      - key: AGENT_ACCOUNTS_FILE
+        value: /app/data/accounts.json
       - key: AGENT_ALLOWED_ORIGINS
-        sync: false
+        value: https://wireup-agent.onrender.com
       - key: AGENT_COOKIE_SAMESITE
         value: none
       - key: AGENT_COOKIE_SECURE
         value: true
-      - key: WORKSPACE
-        value: /workspace

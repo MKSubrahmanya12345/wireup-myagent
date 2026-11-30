@@ -1,0 +1,4 @@
+# Minimal dependency set for the hosted account gate (langgraph-agent/Dockerfile).
+# The full agent/backend image uses requirements.txt + backend/requirements.txt.
+fastapi>=0.115
+uvicorn>=0.30

@@ -35,7 +35,7 @@ jobs:
       - name: Verify the Render image builds
         run: docker build -t wireup-agent-release .
 
-      - name: Smoke test the all-in-one image
+      - name: Smoke test the auth-gate image
         run: |
           docker run -d --rm --name wireup-agent-smoke -p 4097:4097 \
             -e AGENT_ADMIN_EMAIL=ci@example.com \
@@ -44,7 +44,7 @@ jobs:
           trap 'docker rm -f wireup-agent-smoke >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:4097/health > /tmp/wireup-health.json; then
-              python -c 'import json; d=json.load(open("/tmp/wireup-health.json")); assert d["auth"] == "email_password"; assert d["mcp"]["connected"] is True'
+              python -c 'import json; d=json.load(open("/tmp/wireup-health.json")); assert d["service"] == "auth-gate"; assert d["auth"] == "email_password"; assert d["tools"] == 0; assert d["mcp"]["connected"] is False'
               exit 0
             fi
             sleep 2

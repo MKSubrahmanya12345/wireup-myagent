@@ -97,15 +97,19 @@ For a hosted backend, export `WIREUP_MCP_TOKEN` and add this header to the serve
 "headers": { "Authorization": "Bearer {env:WIREUP_MCP_TOKEN}" }
 ```
 
-## Hosted backend + LangGraph agent (one service)
+## Hosted account gate (Render)
 
-`render.yaml` deploys one Docker service containing the WireUp backend (MCP
-tools) and the LangGraph agent. The backend listens on loopback inside the
-container; Render publishes only the agent port at
-`https://wireup-agent.onrender.com`. Sign in at `/login`; the session is an
-HttpOnly cookie, and there are no user-facing bearer tokens. The administrator
-creates accounts in the agent's `/admin`. See `RENDER_DEPLOYMENT.md` and
-`langgraph-agent/README.md`.
+`render.yaml` deploys **one slim service that only verifies accounts**. It has
+no WireUp backend, no MCP tools, no arduino-cli, and no model credentials; it
+exposes `/login`, `/admin`, `/api/login`, and `/api/me` from
+`langgraph-agent/lgraph_agent/auth_gate.py` at
+`https://wireup-agent.onrender.com`. The administrator approves accounts in
+`/admin`. See `RENDER_DEPLOYMENT.md` and `langgraph-agent/README.md`.
+
+Everything else — backend, agent, tools, arduino-cli, projects, database —
+runs on the user's machine. The local agent forwards credentials to this gate
+once, mints its own signed cookie, and re-checks `/api/me` every ~2 minutes so
+a disabled account stops working while a hosted outage never locks anyone out.
 
 ## Releases
 
@@ -125,7 +129,7 @@ Actions tab. Both workflows attach their assets to the **same release tag**
   package manager asks for your password.
 
 Both workflows build from this repo only (the backend is in-repo under
-`backend/`); no separate backend checkout is needed. Installed launchers point
-at the hosted LangGraph agent (`https://wireup-agent.onrender.com`) and use its
-email/password cookie login — no agent token is baked into the installer. The
-agent repo publishes its own release/tag workflow from `langgraph-agent/`.
+`backend/`); no separate backend checkout is needed. Installed launchers run the
+LangGraph agent locally on `127.0.0.1:4097` beside the local backend and use the
+hosted `https://wireup-agent.onrender.com` **only** to verify email/password
+accounts and admin approval — no tools, projects, or model calls happen there.

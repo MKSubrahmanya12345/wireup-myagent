@@ -12,6 +12,7 @@ import os
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 try:  # optional; the repo already depends on python-dotenv
     from dotenv import load_dotenv
@@ -56,6 +57,28 @@ def _env(*names: str) -> str:
 
 def normalize_email(value: str) -> str:
     return value.strip().lower()
+
+
+def _local_mcp_url(raw: str, backend_port: str) -> str:
+    """Pin tool execution to this machine.
+
+    Tools must never run on the hosted service. Unless a build explicitly opts
+    in (``WIREUP_ALLOW_REMOTE_MCP=1``), any non-loopback MCP URL is rewritten
+    to the local backend so a stale env var or hosted origin cannot move tool
+    execution off-box.
+    """
+    local = f"http://127.0.0.1:{backend_port}/api/mcp/http"
+    if not raw:
+        return local
+    if _env("WIREUP_ALLOW_REMOTE_MCP").lower() in {"1", "true", "yes", "on"}:
+        return raw
+    try:
+        host = (urlsplit(raw).hostname or "").lower()
+    except ValueError:
+        return local
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        return raw
+    return local
 
 
 def load_environment() -> None:
@@ -186,7 +209,10 @@ class Settings:
             aws_access_key_id=_env("AWS_ACCESS_KEY_ID", "BEDROCK_ACCESS_KEY_ID"),
             aws_secret_access_key=_env("AWS_SECRET_ACCESS_KEY", "BEDROCK_SECRET_ACCESS_KEY"),
             aws_session_token=_env("AWS_SESSION_TOKEN"),
-            mcp_url=_env("WIREUP_MCP_URL") or f"http://127.0.0.1:{backend_port}/api/mcp/http",
+            mcp_url=_local_mcp_url(
+                _env("WIREUP_MCP_URL"),
+                backend_port,
+            ),
             mcp_token=_env("WIREUP_MCP_TOKEN", "WIREUP_ACCESS_TOKEN"),
             remote_auth_url=_env("REMOTE_AUTH_URL").rstrip("/"),
             workspace=workspace,

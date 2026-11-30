@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -825,12 +826,50 @@ class ArduinoLibraryManager:
                 timeout=timeout_s,
             )
 
-        proc = await asyncio.to_thread(_exec)
+        try:
+            proc = await asyncio.to_thread(_exec)
+        except subprocess.TimeoutExpired as exc:
+            # A cold `lib search` on a machine with no cached index can spend
+            # its whole budget downloading library_index.json. Surface that as
+            # an ordinary failure (124) instead of letting the exception escape
+            # past the curated-catalog fallback.
+            def _text(value: object) -> str:
+                if isinstance(value, bytes):
+                    return value.decode("utf-8", "replace")
+                return value or ""
+
+            stderr = _text(exc.stderr)
+            hint = (
+                f"arduino-cli {' '.join(args[:2])} timed out after "
+                f"{float(timeout_s):.1f}s (the Arduino library index may need "
+                "downloading; using the built-in catalog)"
+            )
+            return 124, _text(exc.stdout), (stderr + "\n" + hint).strip()
         return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+    def _index_path(self) -> Path | None:
+        data_dir = os.getenv("ARDUINO_DIRECTORIES_DATA")
+        if data_dir:
+            return Path(data_dir) / "library_index.json"
+        home = os.getenv("HOME") or os.getenv("USERPROFILE")
+        return Path(home) / ".arduino15" / "library_index.json" if home else None
+
+    def _index_fresh(self, max_age_s: float = 7 * 24 * 3600) -> bool:
+        """Cheap file check: skip a 61 MB re-download when the index is current."""
+        path = self._index_path()
+        try:
+            if path is None or not path.is_file() or path.stat().st_size < 1024:
+                return False
+            return (time.time() - path.stat().st_mtime) < max_age_s
+        except OSError:
+            return False
 
     async def ensure_index(self, *, force: bool = False) -> bool:
         """Ensure `library_index.json` exists locally so `search` and `install` succeed."""
         if self._index_updated and not force:
+            return True
+        if not force and self._index_fresh():
+            self._index_updated = True
             return True
         code, _out, _err = await self._run_cli(["lib", "update-index"], timeout_s=90.0)
         if code == 0:
@@ -869,14 +908,22 @@ class ArduinoLibraryManager:
                 "source": "curated-fallback",
             }
 
-        code, stdout, stderr = await self._run_cli(["lib", "search", cleaned, "--format", "json"], timeout_s=60.0)
-        if code != 0 and any(m in (stderr + stdout).lower() for m in _INDEX_DOWNLOAD_MARKERS):
-            async with self._lock:
+        # Serialize reads of the 61 MB index: parallel searches on a small box
+        # otherwise stack up past the timeout and all fail together.
+        async with self._lock:
+            await self.ensure_index()
+            code, stdout, stderr = await self._run_cli(
+                ["lib", "search", cleaned, "--format", "json"], timeout_s=60.0
+            )
+            if code != 0 and any(m in (stderr + stdout).lower() for m in _INDEX_DOWNLOAD_MARKERS):
                 await self.ensure_index(force=True)
-            code, stdout, stderr = await self._run_cli(["lib", "search", cleaned, "--format", "json"], timeout_s=60.0)
+                code, stdout, stderr = await self._run_cli(
+                    ["lib", "search", cleaned, "--format", "json"], timeout_s=60.0
+                )
 
         if code != 0:
-            # If query had `.h` suffix, also check curated fallback before failing hard
+            # Network/timeout/index failures fall back to the curated catalog
+            # instead of surfacing a tool exception to the user.
             curated = search_curated_libraries(cleaned)
             if curated:
                 return {"success": True, "libraries": curated, "source": "curated-fallback"}

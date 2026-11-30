@@ -489,3 +489,38 @@ def test_compile_remote_recovers_from_render_cold_start_502_via_health_poll(monk
     assert exc_info.value.status_code == 503
     assert "/health HTTP 502" in exc_info.value.detail
 
+
+
+def test_run_cli_returns_timeout_code_instead_of_raising(tmp_path: Path):
+    """A cold index download must degrade to a tool result, never an exception."""
+    slow = tmp_path / "slow-arduino-cli"
+    slow.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(5)\n", encoding="utf-8")
+    slow.chmod(slow.stat().st_mode | stat.S_IEXEC)
+    mgr = ArduinoLibraryManager(cli_path=str(slow))
+
+    code, _stdout, stderr = asyncio.run(
+        mgr._run_cli(["lib", "search", "SSD1306", "--format", "json"], timeout_s=0.2)
+    )
+
+    assert code == 124
+    assert "timed out" in stderr
+
+
+def test_search_libraries_falls_back_to_curated_catalog_on_timeout(monkeypatch):
+    """Timeout must still return a usable catalog result for the agent."""
+    mgr = ArduinoLibraryManager(cli_path="/usr/bin/true")
+
+    async def _timeout(_args, *, timeout_s=60.0):
+        return 124, "", "arduino-cli lib search timed out after 60.0s"
+
+    async def _ready(*, force: bool = False):
+        return True
+
+    monkeypatch.setattr(mgr, "_run_cli", _timeout)
+    monkeypatch.setattr(mgr, "ensure_index", _ready)
+
+    result = asyncio.run(mgr.search_libraries("SSD1306"))
+
+    assert result["success"] is True
+    assert result["source"] == "curated-fallback"
+    assert any("SSD1306" in str(lib.get("name", "")) for lib in result["libraries"])
