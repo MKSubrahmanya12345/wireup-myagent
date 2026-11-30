@@ -17,6 +17,25 @@ export function isLoginRequired(): boolean {
   return Boolean(API_BASE_URL || DESKTOP_CLOUD_API_BASE_URL || import.meta.env.VITE_REQUIRE_LOGIN === '1')
 }
 
+/**
+ * Packaged desktop builds authenticate against the hosted agent, not the local
+ * loopback backend. The installer launches the SPA from a random loopback port;
+ * a production build on 127.0.0.1/localhost is that installed app. Hosted
+ * frontend builds use `isLoginRequired()` and the backend session instead.
+ */
+export function isAgentAuthRequired(): boolean {
+  if (import.meta.env.VITE_REQUIRE_AGENT_LOGIN === '1') return true
+  if (API_BASE_URL || DESKTOP_CLOUD_API_BASE_URL || import.meta.env.VITE_REQUIRE_LOGIN === '1' || !import.meta.env.PROD || typeof window === 'undefined') {
+    return false
+  }
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(window.location.origin)
+}
+
+/** Absolute URL for an endpoint on the hosted agent. */
+export function agentUrl(path: string): string {
+  return AGENT_BASE_URL + path
+}
+
 /** Account and admin APIs use the hosted service in desktop builds. */
 export function cloudApiUrl(path: string): string {
   return (DESKTOP_CLOUD_API_BASE_URL || API_BASE_URL) + path

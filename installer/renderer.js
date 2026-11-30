@@ -365,8 +365,8 @@ async function init() {
 
   setText('system-line', `${probe.user} · ${probe.distro} · ${probe.arch} · ${probe.python}`)
   setText('done-copy', windows
-    ? 'Launch it here or from the Start menu.'
-    : 'Launch it here or from the applications menu.')
+    ? 'Launch it here or from the Start menu, then sign in with your admin credentials.'
+    : 'Launch it here or from the applications menu, then sign in with your admin credentials.')
   renderInstallList()
 
   if (windows) {

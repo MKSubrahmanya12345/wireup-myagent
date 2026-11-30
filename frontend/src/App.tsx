@@ -5,7 +5,7 @@ import { HardwareWorkspace } from '@/components/hardware/hardware-workspace'
 import { LoginPage } from '@/components/login-page'
 import { PromptHome } from '@/components/prompt-home'
 import { ProjectFileContent, ProjectFileList, ProjectFilesProvider, useProjectFiles } from '@/components/project-file-viewer'
-import { apiUrl, isLoginRequired } from '@/lib/api-base'
+import { agentUrl, apiUrl, isAgentAuthRequired, isLoginRequired } from '@/lib/api-base'
 import { hardwareApi, type HardwareProjectSummary } from '@/lib/hardware'
 import { sourceLanguage } from '@/lib/source-highlight'
 
@@ -109,10 +109,12 @@ function ProjectWorkspaceRoute() {
 /** Hosted builds default to the login page until the cookie session is valid. */
 function AuthGate({ children }: { children: ReactNode }) {
   const location = useLocation()
-  const [ready, setReady] = useState(!isLoginRequired())
+  const agentAuth = isAgentAuthRequired()
+  const backendAuth = isLoginRequired()
+  const [ready, setReady] = useState(!agentAuth && !backendAuth)
 
   useEffect(() => {
-    if (!isLoginRequired()) return
+    if (!agentAuth && !backendAuth) return
     if (location.pathname === '/login') {
       setReady(true)
       return
@@ -120,9 +122,10 @@ function AuthGate({ children }: { children: ReactNode }) {
     let active = true
     setReady(false)
     const next = encodeURIComponent(location.pathname + location.search)
+    const sessionUrl = agentAuth ? agentUrl('/api/me') : apiUrl('/api/auth/me')
     const fetchSession = async () => {
       try {
-        const response = await fetch(apiUrl('/api/auth/me'), { credentials: 'include' })
+        const response = await fetch(sessionUrl, { credentials: 'include' })
         if (!active) return
         if (response.ok) setReady(true)
         else window.location.replace(`/login?next=${next}`)
@@ -132,7 +135,7 @@ function AuthGate({ children }: { children: ReactNode }) {
     }
     void fetchSession()
     return () => { active = false }
-  }, [location.pathname, location.search])
+  }, [agentAuth, backendAuth, location.pathname, location.search])
 
   if (!ready) {
     return <main className="p-8 text-[#8f929a]">Checking your session…</main>

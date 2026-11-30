@@ -1,12 +1,13 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
-import { apiUrl } from '@/lib/api-base'
+import { agentUrl, apiUrl, isAgentAuthRequired } from '@/lib/api-base'
 
-/** Email/password sign-in for the hosted WireUp backend. */
+/** Email/password sign-in for the hosted agent (desktop) or backend (hosted UI). */
 export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const useAgent = isAgentAuthRequired()
 
   function safeNext(): string {
     const value = new URLSearchParams(window.location.search).get('next') || '/'
@@ -18,14 +19,22 @@ export function LoginPage() {
     setError('')
     setBusy(true)
     try {
-      const response = await fetch(apiUrl('/api/auth/login'), {
+      const loginUrl = useAgent ? agentUrl('/api/login') : apiUrl('/api/auth/login')
+      const payload = useAgent
+        ? { email: email.trim(), password, next: safeNext() }
+        : { email: email.trim(), password }
+      const response = await fetch(loginUrl, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify(payload),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`)
+      if (useAgent) {
+        const session = await fetch(agentUrl('/api/me'), { credentials: 'include' })
+        if (!session.ok) throw new Error('Sign-in was not accepted. Try again.')
+      }
       window.location.assign(safeNext())
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Sign in failed')
@@ -63,28 +72,30 @@ export function LoginPage() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
         {error && <p style={styles.error} role="alert">{error}</p>}
-        <button
-          style={styles.linkButton}
-          type="button"
-          onClick={async () => {
-            setError('')
-            try {
-              const response = await fetch(apiUrl('/api/auth/request-access'), {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: email.trim() }),
-              })
-              const data = await response.json().catch(() => ({}))
-              if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`)
-              setError(data.message || 'Your request is with the administrator.')
-            } catch (reason) {
-              setError(reason instanceof Error ? reason.message : 'Request failed')
-            }
-          }}
-        >
-          Request access
-        </button>
+        {!useAgent && (
+          <button
+            style={styles.linkButton}
+            type="button"
+            onClick={async () => {
+              setError('')
+              try {
+                const response = await fetch(apiUrl('/api/auth/request-access'), {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ email: email.trim() }),
+                })
+                const data = await response.json().catch(() => ({}))
+                if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`)
+                setError(data.message || 'Your request is with the administrator.')
+              } catch (reason) {
+                setError(reason instanceof Error ? reason.message : 'Request failed')
+              }
+            }}
+          >
+            Request access
+          </button>
+        )}
       </form>
     </main>
   )
