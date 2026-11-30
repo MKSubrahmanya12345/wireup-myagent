@@ -9,7 +9,7 @@ should change on first login.
 
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,9 +20,11 @@ from backend.wireup.accounts.account_access import login_blocked_detail
 from backend.wireup.core.database import get_db
 from backend.wireup.core.db_models import User
 from backend.wireup.core.auth import (
-    get_current_user,
+    clear_session_cookie,
     create_access_token,
+    get_current_user,
     get_password_hash,
+    set_session_cookie,
     validate_password,
     validate_email,
     verify_password,
@@ -38,9 +40,8 @@ class LoginRequest(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    """Login response with JWT token."""
-    access_token: str
-    token_type: str = "bearer"
+    """Login response. The session is an HttpOnly cookie, never exposed here."""
+    ok: bool = True
     user: dict
 
 
@@ -89,15 +90,11 @@ class ChangePasswordRequest(BaseModel):
 @router.post("/login", response_model=LoginResponse)
 async def login(
     credentials: LoginRequest,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db)
 ):
-    """
-    Authenticate user and return JWT token.
-
-    Returns:
-        access_token: JWT token for subsequent requests
-        user: User information
-    """
+    """Authenticate with email/password and set an HttpOnly session cookie."""
     # Find user by email
     result = await db.execute(
         select(User).where(User.email == credentials.email)
@@ -126,10 +123,8 @@ async def login(
         data={"sub": str(user.id), "email": user.email, "role": user.role}
     )
 
-    return LoginResponse(
-        access_token=access_token,
-        user=UserResponse.from_user(user).model_dump()
-    )
+    set_session_cookie(response, request, access_token)
+    return LoginResponse(user=UserResponse.from_user(user).model_dump())
 
 
 @router.get("/me", response_model=UserResponse)
@@ -137,19 +132,15 @@ async def get_me(current_user: User = Depends(get_current_user)):
     """
     Get current authenticated user information.
 
-    Requires valid JWT token in Authorization header.
+    Requires a valid session cookie (or an API-client bearer token).
     """
     return UserResponse.from_user(current_user)
 
 
 @router.post("/logout")
-async def logout(current_user: User = Depends(get_current_user)):
-    """
-    Logout current user.
-
-    Note: With JWT tokens, logout is handled client-side by discarding the token.
-    This endpoint exists for consistency and future token revocation features.
-    """
+async def logout(request: Request, response: Response):
+    """Clear the HttpOnly session cookie."""
+    clear_session_cookie(response, request)
     return {"message": "Successfully logged out"}
 
 

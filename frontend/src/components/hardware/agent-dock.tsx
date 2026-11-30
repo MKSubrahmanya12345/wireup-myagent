@@ -7,6 +7,7 @@ import {
   Terminal, TriangleAlert, Wrench, X, Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { AGENT_BASE_URL } from '@/lib/api-base'
 import { Markdown } from './agent-markdown'
 import './agent-dock.css'
 
@@ -53,14 +54,10 @@ type RenderRow =
 
 /* ── Constants ─────────────────────────────────────────────────────────── */
 
-const AGENT_BASE_URL = (import.meta.env.VITE_AGENT_BASE_URL ?? 'http://127.0.0.1:4097')
-  .trim().replace(/\/+$/, '')
-
-const AGENT_TOKEN_KEY = 'wireup-agent:token'
-
-function agentAuthHeaders(): Record<string, string> {
-  const token = (import.meta.env.VITE_AGENT_TOKEN ?? '').trim() || localStorage.getItem(AGENT_TOKEN_KEY) || ''
-  return token ? { Authorization: `Bearer ${token}` } : {}
+/** The hosted agent uses an HttpOnly cookie, never a user-facing token. */
+function agentSignInUrl(): string {
+  const next = typeof window === 'undefined' ? '/' : window.location.href
+  return `${AGENT_BASE_URL}/login?next=${encodeURIComponent(next)}`
 }
 
 const STORAGE_PREFIX = 'wireup-agent:v2:'
@@ -517,6 +514,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
   const [runStartedAt, setRunStartedAt] = useState<number | null>(null)
   const [runTokens, setRunTokens] = useState(0)
   const [connectionError, setConnectionError] = useState('')
+  const [needsAgentLogin, setNeedsAgentLogin] = useState(false)
   const [question, setQuestion] = useState<PendingQuestion | null>(null)
   const [health, setHealth] = useState<Health>({ state: 'checking' })
   const [now, setNow] = useState(() => Date.now())
@@ -561,6 +559,19 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
 
   useEffect(() => () => controller.current?.abort(), [])
 
+  // Sign-in opens the agent's own login page. When the user comes back to the
+  // launcher, clear the prompt as soon as the cookie session is valid.
+  useEffect(() => {
+    if (!needsAgentLogin) return
+    const onFocus = () => {
+      void fetch(`${AGENT_BASE_URL}/api/me`, { credentials: 'include' })
+        .then(response => { if (response.ok) setNeedsAgentLogin(false) })
+        .catch(() => {})
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [needsAgentLogin])
+
   /* Clock for live durations. */
   useEffect(() => {
     if (!busy) return
@@ -572,7 +583,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
   /* Health check: on open, then gently while visible. */
   const checkHealth = useCallback(async () => {
     try {
-      const response = await fetch(`${AGENT_BASE_URL}/health`, { signal: AbortSignal.timeout(4000) })
+      const response = await fetch(`${AGENT_BASE_URL}/health`, { signal: AbortSignal.timeout(4000), credentials: 'include' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const data = await response.json() as Record<string, unknown>
       const mcp = Boolean((data.mcp as Record<string, unknown> | undefined)?.connected)
@@ -714,7 +725,8 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
     if (!silent) push({ kind: 'user', id: ++sequence.current, text: answer, answer: true })
     await fetch(`${AGENT_BASE_URL}/api/session/${encodeURIComponent(sessionId)}/answer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...agentAuthHeaders() },
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ answer }),
     }).catch(() => {})
   }
@@ -725,7 +737,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
     noteStopped()
     void fetch(`${AGENT_BASE_URL}/api/session/${encodeURIComponent(sessionId)}/interrupt`, {
       method: 'POST',
-      headers: agentAuthHeaders(),
+      credentials: 'include',
     }).catch(() => {})
   }
 
@@ -749,6 +761,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
     lastPrompt.current = message
     setBusy(true)
     setConnectionError('')
+    setNeedsAgentLogin(false)
     setQuestion(null)
     const started = Date.now()
     setRunStartedAt(started)
@@ -768,14 +781,14 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
     try {
       const response = await fetch(`${AGENT_BASE_URL}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...agentAuthHeaders() },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message, session_id: sessionId, agent: conversation.mode }),
         signal: run.signal,
       })
       if (response.status === 401 || response.status === 403) {
-        const token = window.prompt('WireUp agent access token (ask the admin)')?.trim()
-        if (token) localStorage.setItem(AGENT_TOKEN_KEY, token)
-        throw new Error('Agent access token required or revoked')
+        setNeedsAgentLogin(true)
+        throw new Error('Agent sign-in required')
       }
       if (!response.ok || !response.body) throw new Error(`Agent server replied HTTP ${response.status}`)
       setHealth(current => current.state === 'offline' || current.state === 'checking' ? { ...current, state: 'online', detail: undefined } : current)
@@ -1038,7 +1051,16 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
               <TriangleAlert size={14} aria-hidden />
               <div>
                 <strong>{connectionError}</strong>
-                <span>Start it with <code>./run.sh</code> in <code>langgraph-agent</code>.</span>
+                {needsAgentLogin ? (
+                  <span>
+                    <a href={agentSignInUrl()} target="_blank" rel="noopener noreferrer">
+                      Sign in to the agent
+                    </a>{' '}
+                    with your email and password, then retry.
+                  </span>
+                ) : (
+                  <span>Start it with <code>./run.sh</code> in <code>langgraph-agent</code>.</span>
+                )}
               </div>
               {lastUserIndex >= 0 && (
                 <button type="button" onClick={() => { setConnectionError(''); void send(lastPrompt.current) }}>

@@ -26,6 +26,16 @@ const path = require('path')
 const { createLocalBridges } = require('./local-bridges.cjs')
 
 const HOST = '127.0.0.1'
+// The packaged app signs in to the hosted agent through its own cookie session.
+// Keep that window inside Electron (rather than shell.openExternal) so the
+// HttpOnly cookie lands in the same session the renderer uses for API calls.
+const AGENT_ORIGIN = (() => {
+  try {
+    return new URL(process.env.VITE_AGENT_BASE_URL || process.env.AGENT_BASE_URL || 'https://wireup-agent.onrender.com').origin
+  } catch {
+    return 'https://wireup-agent.onrender.com'
+  }
+})()
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.join(__dirname, '..')
 const IS_PROD = app.isPackaged || process.env.WIREUP_PROD === '1'
 const BACKEND_PORT = parsePort(process.env.BACKEND_PORT)
@@ -766,6 +776,24 @@ async function createWindow() {
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url)
+      if (parsed.origin === AGENT_ORIGIN && parsed.pathname === '/login') {
+        const signIn = new BrowserWindow({
+          width: 480,
+          height: 640,
+          parent: mainWindow,
+          autoHideMenuBar: true,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        })
+        signIn.loadURL(url)
+        return { action: 'deny' }
+      }
+    } catch { /* fall through to the external-browser default */ }
     if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {})
     return { action: 'deny' }
   })

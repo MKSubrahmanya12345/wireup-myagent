@@ -8,23 +8,26 @@ import json
 import os
 import time
 import uuid
+import re
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from urllib.parse import quote, urlsplit
 
 from .admin import (
-    ADMIN_COOKIE,
-    Allowlist,
+    SESSION_COOKIE,
+    Accounts,
     Identity,
     build_auth,
-    issue_admin_session,
-    secure_compare,
+    issue_session,
+    validate_password,
 )
 from .admin_ui import ADMIN_PAGE
-from .config import Settings
+from .config import Settings, normalize_email
+from .login_ui import LOGIN_PAGE
 from .providers import build_model, provider_status
 from .runtime import AgentRuntime
 from .tools.context import PermissionPolicy, ToolContext
@@ -36,8 +39,20 @@ from .ui import PAGE
 class AgentApp:
     def __init__(self) -> None:
         self.settings = Settings.from_env()
-        self.allowlist = Allowlist(self.settings.allowlist_path)
-        self.require_user, self.require_admin = build_auth(self.settings, self.allowlist)
+        self.accounts = Accounts(self.settings.accounts_path)
+        admin_password = self.settings.admin_password
+        if not admin_password:
+            # Fail closed, but make the one-time initial password discoverable.
+            import secrets
+
+            admin_password = secrets.token_urlsafe(18)
+            print(
+                "AGENT_ADMIN_PASSWORD was not set. Generated initial password for "
+                f"{self.settings.admin_email}: {admin_password}",
+                flush=True,
+            )
+        self.accounts.bootstrap(self.settings.admin_email, admin_password)
+        self.require_user, self.require_admin = build_auth(self.settings, self.accounts)
         self.session_owners: dict[str, str] = {}
         self.ctx = ToolContext(settings=self.settings, permissions=PermissionPolicy())
         self.mcp = MCPManager(self.settings, self.ctx)
@@ -88,14 +103,19 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await agent_app.shutdown()
 
 
-app = FastAPI(title="WireUp LangGraph Agent", version="2.0.0", lifespan=lifespan)
-_origins = [item.strip() for item in os.getenv("AGENT_ALLOWED_ORIGINS", "*").split(",") if item.strip()]
+app = FastAPI(title="WireUp LangGraph Agent", version="3.0.0", lifespan=lifespan)
+# Cookie auth needs an explicit origin list; a wildcard cannot be combined with
+# Access-Control-Allow-Credentials in a browser.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_origins or ["*"],
+    allow_origins=list(agent_app.settings.allowed_origins),
+    # The packaged launcher runs its UI on a random loopback port, which cannot
+    # be listed ahead of time. Keep credentials on and match those origins by
+    # regex instead of using a wildcard (browsers reject wildcard + cookies).
+    allow_origin_regex=agent_app.settings.allow_origin_regex,
     allow_methods=["*"],
     allow_headers=["*"],
-    allow_credentials=False,
+    allow_credentials=True,
 )
 
 
@@ -129,7 +149,7 @@ def _visible_sessions(identity: Identity) -> list[Any]:
 
 
 def _secure_cookies(request: Request) -> bool:
-    forwarded = request.headers.get("x-forwarded-proto", "").lower()
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
     return (
         request.url.scheme == "https"
         or forwarded == "https"
@@ -137,9 +157,75 @@ def _secure_cookies(request: Request) -> bool:
     )
 
 
-@app.get("/", response_class=HTMLResponse)
-async def index() -> str:
-    return PAGE
+def _login_redirect(next_path: str = "/") -> RedirectResponse:
+    target = next_path if next_path.startswith("/") and not next_path.startswith("//") else "/"
+    return RedirectResponse(url=f"/login?next={quote(target, safe='')}", status_code=303)
+
+
+def _allowed_origin(origin: str) -> bool:
+    """Hosted frontend origins plus any packaged launcher's loopback port."""
+    value = str(origin or "").strip().rstrip("/")
+    if not value:
+        return False
+    if value in {item.rstrip("/") for item in agent_app.settings.allowed_origins}:
+        return True
+    try:
+        return bool(re.fullmatch(agent_app.settings.allow_origin_regex, value))
+    except re.error:
+        return False
+
+
+def _safe_redirect(value: Any, _request: Request) -> str:
+    """Only allow a relative path or a configured frontend/launcher origin."""
+    raw = str(value or "").strip()
+    if not raw:
+        return "/"
+    if raw.startswith("/") and not raw.startswith("//"):
+        return raw
+    try:
+        parsed = urlsplit(raw)
+    except ValueError:
+        return "/"
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return "/"
+    target_origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+    return raw if _allowed_origin(target_origin) else "/"
+
+
+def _cookie_samesite(request: Request) -> str:
+    configured = agent_app.settings.cookie_samesite
+    # Hosted HTTPS deployments are cross-site for the packaged launcher; local
+    # HTTP development must stay Lax because None requires Secure.
+    return "none" if configured == "auto" and _secure_cookies(request) else (
+        "lax" if configured == "auto" else configured
+    )
+
+
+def _set_session_cookie(response: Response, request: Request, session: str) -> None:
+    max_age = agent_app.settings.session_hours * 3600
+    response.set_cookie(
+        SESSION_COOKIE,
+        session,
+        httponly=True,
+        samesite=_cookie_samesite(request),
+        secure=_secure_cookies(request),
+        max_age=max_age,
+        path="/",
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page() -> str:
+    return LOGIN_PAGE
+
+
+@app.get("/", response_class=HTMLResponse, response_model=None)
+async def index(request: Request) -> HTMLResponse | RedirectResponse:
+    try:
+        await agent_app.require_user(request)
+    except HTTPException:
+        return _login_redirect("/")
+    return HTMLResponse(PAGE)
 
 
 @app.get("/health")
@@ -152,105 +238,121 @@ async def health() -> dict[str, Any]:
         "tools": len(agent_app.registry.tools),
         "sessions": len(_runtime().sessions) if agent_app.runtime else 0,
         "workspace": str(agent_app.ctx.workspace),
-        "allowlist_enabled": agent_app.settings.allowlist_enabled,
-        "allowed_users": len(agent_app.allowlist.list()),
+        "auth": "email_password",
+        "accounts": len(agent_app.accounts.list()),
     }
 
 
 @app.get("/api/info")
 async def info() -> dict[str, Any]:
     return {
-        "version": "2.0.0",
+        "version": "3.0.0",
         "agent": "build",
         "agents": ["build", "plan", "explore", "general", "verify"],
         "mcp": await agent_app.mcp.status(),
         "provider": provider_status(agent_app.settings),
         "tool_count": len(agent_app.registry.tools),
+        "auth": "email_password",
     }
 
 
-@app.get("/admin", response_class=HTMLResponse)
-async def admin_page() -> str:
-    return ADMIN_PAGE
+@app.get("/admin", response_class=HTMLResponse, response_model=None)
+async def admin_page(request: Request) -> HTMLResponse | RedirectResponse:
+    try:
+        await agent_app.require_user(request)
+    except HTTPException:
+        return _login_redirect("/admin")
+    return HTMLResponse(ADMIN_PAGE)
 
 
-@app.get("/api/admin/session")
-async def admin_session(identity: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
-    return {"ok": True, "admin": True, "source": identity.source}
+@app.post("/api/login")
+async def login(body: dict[str, Any], request: Request, response: Response) -> dict[str, Any]:
+    email = normalize_email(str(body.get("email") or ""))
+    password = str(body.get("password") or "")
+    account = agent_app.accounts.authenticate(email, password)
+    if account is None:
+        raise HTTPException(status_code=401, detail="invalid email or password")
+    session = issue_session(agent_app.settings.admin_secret, account, agent_app.settings.session_hours)
+    _set_session_cookie(response, request, session)
+    agent_app.accounts.touch_login(account)
+    return {
+        "ok": True,
+        "user": account.public(),
+        "expires_in": agent_app.settings.session_hours * 3600,
+        "redirect_to": _safe_redirect(body.get("next"), request),
+    }
 
 
-@app.post("/api/admin/login")
-async def admin_login(body: dict[str, Any], request: Request, response: Response) -> dict[str, Any]:
-    supplied = str(body.get("password") or body.get("token") or "").strip()
-    password_ok = agent_app.settings.admin_password and secure_compare(
-        supplied, agent_app.settings.admin_password
-    )
-    token_ok = agent_app.settings.admin_token and secure_compare(supplied, agent_app.settings.admin_token)
-    if not (password_ok or token_ok):
-        raise HTTPException(status_code=401, detail="invalid admin credentials")
-    hours = agent_app.settings.admin_session_hours
-    session = issue_admin_session(agent_app.settings.admin_secret, hours)
-    response.set_cookie(
-        ADMIN_COOKIE,
-        session,
-        httponly=True,
-        samesite="lax",
-        secure=_secure_cookies(request),
-        max_age=max(1, hours) * 3600,
+@app.post("/api/logout")
+async def logout(request: Request, response: Response) -> dict[str, Any]:
+    response.delete_cookie(
+        SESSION_COOKIE,
         path="/",
+        samesite=_cookie_samesite(request),
+        secure=_secure_cookies(request),
     )
-    return {"ok": True, "token": session, "expires_in": max(1, hours) * 3600}
-
-
-@app.post("/api/admin/logout")
-async def admin_logout(response: Response) -> dict[str, Any]:
-    response.delete_cookie(ADMIN_COOKIE, path="/")
     return {"ok": True}
 
 
-@app.get("/api/admin/allowlist")
-async def list_allowlist(_: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
-    return {"enabled": agent_app.settings.allowlist_enabled, "users": agent_app.allowlist.list()}
+@app.get("/api/me")
+async def me(identity: Identity = Depends(agent_app.require_user)) -> dict[str, Any]:
+    return {
+        "id": identity.id,
+        "email": identity.email,
+        "name": identity.label,
+        "admin": identity.admin,
+    }
 
 
-@app.post("/api/admin/allowlist")
-async def add_allowlist(body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
-    identity = str(body.get("identity") or body.get("email") or "").strip()
-    name = str(body.get("name") or "").strip()
-    supplied_token = str(body.get("token") or "").strip()
+@app.get("/api/admin/users")
+async def list_users(_: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
+    return {"users": agent_app.accounts.list()}
+
+
+@app.post("/api/admin/users")
+async def add_user(body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
     try:
-        entry, token = agent_app.allowlist.add(identity, name, supplied_token)
+        user = agent_app.accounts.add(
+            str(body.get("email") or ""),
+            str(body.get("password") or ""),
+            str(body.get("name") or ""),
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True, "user": entry, "token": token}
+    return {"ok": True, "user": user}
 
 
-@app.patch("/api/admin/allowlist/{entry_id}")
-async def update_allowlist(
-    entry_id: str, body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)
+@app.patch("/api/admin/users/{account_id}")
+async def update_user(
+    account_id: str, body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)
 ) -> dict[str, Any]:
     active: bool | None = None
     if "active" in body:
         active = str(body["active"]).strip().lower() in {"1", "true", "yes", "on"}
-    entry = agent_app.allowlist.update(entry_id, active=active, name=body.get("name"))
-    if entry is None:
-        raise HTTPException(status_code=404, detail="allowlist entry not found")
-    return {"ok": True, "user": entry}
+    user = agent_app.accounts.update(account_id, active=active, name=body.get("name"))
+    if user is None:
+        raise HTTPException(status_code=404, detail="account not found")
+    return {"ok": True, "user": user}
 
 
-@app.post("/api/admin/allowlist/{entry_id}/rotate")
-async def rotate_token(entry_id: str, _: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
-    result = agent_app.allowlist.rotate(entry_id)
-    if result is None:
-        raise HTTPException(status_code=404, detail="allowlist entry not found")
-    entry, token = result
-    return {"ok": True, "user": entry, "token": token}
+@app.post("/api/admin/users/{account_id}/password")
+async def reset_password(
+    account_id: str, body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)
+) -> dict[str, Any]:
+    try:
+        validate_password(str(body.get("password") or ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    user = agent_app.accounts.set_password(account_id, str(body.get("password") or ""))
+    if user is None:
+        raise HTTPException(status_code=404, detail="account not found")
+    return {"ok": True, "user": user}
 
 
-@app.delete("/api/admin/allowlist/{entry_id}")
-async def remove_allowlist(entry_id: str, _: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
-    if not agent_app.allowlist.remove(entry_id):
-        raise HTTPException(status_code=404, detail="allowlist entry not found")
+@app.delete("/api/admin/users/{account_id}")
+async def remove_user(account_id: str, _: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
+    if not agent_app.accounts.remove(account_id):
+        raise HTTPException(status_code=404, detail="account not found or cannot be removed")
     return {"ok": True}
 
 

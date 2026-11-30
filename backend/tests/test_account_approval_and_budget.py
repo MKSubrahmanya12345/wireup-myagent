@@ -185,6 +185,28 @@ def test_a_rejected_account_cannot_be_revived_with_the_old_password(store):
         'email': 'revoked@example.com', 'password': APPROVAL_PASSWORD}).status_code == 200
 
 
+def test_login_sets_httponly_cookie_and_me_uses_it(store):
+    client, token, _ = store
+    created = client.post(
+        '/api/admin/users',
+        headers={'Authorization': f'Bearer {token}'},
+        json={'email': 'cookie-user@example.com'},
+    )
+    assert created.status_code == 201, created.text
+    signed_in = client.post('/api/auth/login', json={
+        'email': 'cookie-user@example.com', 'password': APPROVAL_PASSWORD})
+    assert signed_in.status_code == 200, signed_in.text
+    assert 'access_token' not in signed_in.json()
+    cookie = signed_in.cookies.get('wireup_session')
+    assert cookie
+    assert 'httponly' in signed_in.headers.get('set-cookie', '').lower()
+    me = client.get('/api/auth/me')
+    assert me.status_code == 200, me.text
+    assert me.json()['email'] == 'cookie-user@example.com'
+    assert client.post('/api/auth/logout').status_code == 200
+    assert client.get('/api/auth/me').status_code == 401
+
+
 def test_approved_user_can_replace_the_shared_password(store):
     client, token, _ = store
     created = client.post(
@@ -196,11 +218,10 @@ def test_approved_user_can_replace_the_shared_password(store):
     assert created.json()['issued_password'] == APPROVAL_PASSWORD
 
     signed_in = client.post('/api/auth/login', json={'email': 'selfserve@example.com', 'password': APPROVAL_PASSWORD})
-    user_token = signed_in.json()['access_token']
+    assert 'access_token' not in signed_in.json()  # the session is an HttpOnly cookie
 
     changed = client.post(
         '/api/auth/change-password',
-        headers={'Authorization': f'Bearer {user_token}'},
         json={'current_password': APPROVAL_PASSWORD, 'new_password': 'a-private-password'},
     )
     assert changed.status_code == 200, changed.text

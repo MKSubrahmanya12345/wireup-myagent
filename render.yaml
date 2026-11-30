@@ -24,6 +24,11 @@ services:
         sync: false
       - key: WIREUP_ALLOWED_ORIGINS
         sync: false
+      # Cross-site frontend needs None + Secure for the HttpOnly session cookie.
+      - key: WIREUP_COOKIE_SAMESITE
+        value: none
+      - key: WIREUP_COOKIE_SECURE
+        value: true
       - key: WIREUP_MCP_TOKEN
         sync: false
       - key: OPENCODE_BASE_URL
@@ -45,8 +50,8 @@ services:
     name: wireup-langgraph-agent
     runtime: docker
     region: oregon
-    # A persistent disk requires a paid plan; it keeps the admin allowlist
-    # across deploys instead of resetting it every time the agent restarts.
+    # A persistent disk requires a paid plan; it keeps email/password accounts
+    # across deploys instead of resetting them every time the agent restarts.
     plan: 0.5c-512mb
     dockerfilePath: ./langgraph-agent/Dockerfile
     dockerContext: ./langgraph-agent
@@ -73,12 +78,21 @@ services:
         sync: false
       - key: WIREUP_MCP_TOKEN
         sync: false
+      - key: AGENT_ADMIN_EMAIL
+        sync: false
       - key: AGENT_ADMIN_PASSWORD
         sync: false
-      - key: AGENT_ALLOWLIST_ENABLED
-        value: true
-      - key: AGENT_ALLOWLIST_FILE
-        value: /app/data/allowlist.json
+      - key: AGENT_ADMIN_SECRET
+        generateValue: true
+      - key: AGENT_ACCOUNTS_FILE
+        value: /app/data/accounts.json
+      - key: AGENT_SESSION_HOURS
+        value: 12
+      # Set this to the exact frontend origin, e.g. https://wireup-myagent.onrender.com
+      - key: AGENT_ALLOWED_ORIGINS
+        sync: false
+      - key: AGENT_COOKIE_SAMESITE
+        value: none
       - key: AGENT_COOKIE_SECURE
         value: true
       - key: WORKSPACE

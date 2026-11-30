@@ -9,12 +9,13 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from lgraph_agent.admin import (
-    ADMIN_COOKIE,
-    Allowlist,
+    SESSION_COOKIE,
+    Accounts,
     build_auth,
-    hash_token,
-    issue_admin_session,
-    verify_admin_session,
+    hash_password,
+    issue_session,
+    verify_password,
+    verify_session,
 )
 
 
@@ -27,111 +28,117 @@ def request(headers: dict[str, str] | None = None, cookies: dict[str, str] | Non
     return Request({"type": "http", "method": "GET", "path": "/", "headers": raw, "query_string": b""})
 
 
-class AllowlistTests(unittest.TestCase):
+class PasswordTests(unittest.TestCase):
+    def test_hash_does_not_store_cleartext_and_verifies(self) -> None:
+        stored = hash_password("correct horse battery staple")
+        self.assertNotIn("correct horse battery staple", stored)
+        self.assertTrue(stored.startswith("pbkdf2_sha256$"))
+        self.assertTrue(verify_password("correct horse battery staple", stored))
+        self.assertFalse(verify_password("wrong password", stored))
+
+
+class AccountTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
-        self.path = Path(self.temp.name) / "nested" / "allowlist.json"
-        self.allowlist = Allowlist(self.path)
+        self.path = Path(self.temp.name) / "nested" / "accounts.json"
+        self.accounts = Accounts(self.path)
 
     def tearDown(self) -> None:
         self.temp.cleanup()
 
     def test_add_persists_hash_not_cleartext(self) -> None:
-        entry, token = self.allowlist.add("Ada@Example.com", "Ada")
-        self.assertEqual(entry["identity"], "ada@example.com")
-        self.assertTrue(token.startswith("wu_"))
+        user = self.accounts.add("Ada@Example.com", "a-good-password", "Ada")
+        self.assertEqual(user["email"], "ada@example.com")
         stored = json.loads(self.path.read_text())
-        self.assertEqual(stored["users"][0]["token_hash"], hash_token(token))
-        self.assertNotIn(token, self.path.read_text())
-        self.assertIs(self.allowlist.find_by_token(token), self.allowlist.find_by_identity("ada@example.com"))
+        raw = json.dumps(stored)
+        self.assertTrue(verify_password("a-good-password", stored["accounts"][0]["password_hash"]))
+        self.assertNotIn("a-good-password", raw)
 
-    def test_duplicate_rejected_and_revoke_hides_user(self) -> None:
-        entry, token = self.allowlist.add("person@example.com")
+    def test_duplicate_rejected_and_disabling_hides_user(self) -> None:
+        user = self.accounts.add("person@example.com", "a-good-password")
         with self.assertRaises(ValueError):
-            self.allowlist.add("PERSON@example.com")
-        self.allowlist.update(entry["id"], active=False)
-        self.assertIsNone(self.allowlist.find_by_identity("person@example.com"))
-        found = self.allowlist.find_by_token(token)
-        self.assertIsNotNone(found)
-        self.assertFalse(found.active)
+            self.accounts.add("PERSON@example.com", "another-password")
+        self.assertIsNotNone(self.accounts.authenticate("person@example.com", "a-good-password"))
+        self.accounts.update(user["id"], active=False)
+        self.assertIsNone(self.accounts.authenticate("person@example.com", "a-good-password"))
 
-    def test_rotate_replaces_token(self) -> None:
-        entry, original = self.allowlist.add("person@example.com")
-        _, rotated = self.allowlist.rotate(entry["id"])
-        self.assertNotEqual(original, rotated)
-        self.assertIsNone(self.allowlist.find_by_token(original))
-        self.assertIsNotNone(self.allowlist.find_by_token(rotated))
+    def test_reset_password_replaces_old_password(self) -> None:
+        user = self.accounts.add("person@example.com", "a-good-password")
+        self.accounts.set_password(user["id"], "new-good-password")
+        self.assertIsNone(self.accounts.authenticate("person@example.com", "a-good-password"))
+        self.assertIsNotNone(self.accounts.authenticate("person@example.com", "new-good-password"))
 
-    def test_signed_admin_session(self) -> None:
-        session = issue_admin_session("secret", 12)
-        self.assertTrue(verify_admin_session(session, "secret"))
-        self.assertFalse(verify_admin_session(session, "other"))
-        self.assertFalse(verify_admin_session("garbage", "secret"))
+    def test_bootstrap_creates_and_updates_admin(self) -> None:
+        admin, created = self.accounts.bootstrap("admin@example.com", "first-password")
+        self.assertTrue(created)
+        self.assertTrue(admin.admin)
+        self.assertIsNotNone(self.accounts.authenticate("admin@example.com", "first-password"))
+        again, created = self.accounts.bootstrap("ADMIN@example.com", "second-password")
+        self.assertFalse(created)
+        self.assertEqual(again.id, admin.id)
+        self.assertIsNone(self.accounts.authenticate("admin@example.com", "first-password"))
+        self.assertIsNotNone(self.accounts.authenticate("admin@example.com", "second-password"))
+
+    def test_short_password_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            self.accounts.add("person@example.com", "short")
+
+
+class SessionTests(unittest.TestCase):
+    def test_signed_session(self) -> None:
+        account = SimpleNamespace(id="id-1", email="ada@example.com", admin=False)
+        session = issue_session("secret", account, 12)  # type: ignore[arg-type]
+        payload = verify_session(session, "secret")
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["sub"], "id-1")
+        self.assertFalse(payload["admin"])
+        self.assertIsNone(verify_session(session, "other-secret"))
+        self.assertIsNone(verify_session("garbage", "secret"))
+
+    def test_expired_session_rejected(self) -> None:
+        account = SimpleNamespace(id="id-1", email="ada@example.com", admin=False)
+        self.assertIsNone(verify_session(issue_session("secret", account, -1), "secret"))  # type: ignore[arg-type]
 
 
 class AuthDependencyTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
-        self.allowlist = Allowlist(Path(self.temp.name) / "allowlist.json")
-        _, self.token = self.allowlist.add("ada@example.com")
-        self.settings = SimpleNamespace(
-            admin_token="admin-secret",
-            admin_secret="session-secret",
-            admin_password="password",
-            api_key="legacy-key",
-            allowlist_enabled=True,
-            user_header="X-Agent-User",
-        )
-        self.require_user, self.require_admin = build_auth(self.settings, self.allowlist)
+        self.accounts = Accounts(Path(self.temp.name) / "accounts.json")
+        admin, _ = self.accounts.bootstrap("admin@example.com", "admin-password")
+        self.user = self.accounts.add("ada@example.com", "user-password")
+        self.settings = SimpleNamespace(admin_secret="session-secret", session_hours=12)
+        self.require_user, self.require_admin = build_auth(self.settings, self.accounts)
+        self.admin_cookie = issue_session("session-secret", admin, 12)  # type: ignore[arg-type]
+        self.user_cookie = issue_session("session-secret", self.accounts.find_by_id(self.user["id"]), 12)  # type: ignore[arg-type]
 
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def test_allowlist_requires_token(self) -> None:
+    def test_cookie_required_and_bearer_ignored(self) -> None:
         with self.assertRaises(HTTPException) as ctx:
             asyncio.run(self.require_user(request()))
         self.assertEqual(ctx.exception.status_code, 401)
-
         with self.assertRaises(HTTPException) as ctx:
-            asyncio.run(self.require_user(request({"Authorization": "Bearer nope"})))
-        self.assertEqual(ctx.exception.status_code, 403)
-
-    def test_valid_tokens_and_admin(self) -> None:
-        identity = asyncio.run(self.require_user(request({"Authorization": f"Bearer {self.token}"})))
-        self.assertEqual(identity.id, self.allowlist.list()[0]["id"])
-        self.assertFalse(identity.admin)
-
-        identity = asyncio.run(self.require_user(request({"Authorization": "Bearer admin-secret"})))
-        self.assertTrue(identity.admin)
-
-        identity = asyncio.run(self.require_user(request({"X-Api-Key": "legacy-key", "X-Agent-User": "ada@example.com"})))
-        self.assertFalse(identity.admin)
-
-    def test_legacy_key_requires_allowlisted_identity(self) -> None:
-        with self.assertRaises(HTTPException) as ctx:
-            asyncio.run(self.require_user(request({"X-Api-Key": "legacy-key", "X-Agent-User": "stranger@example.com"})))
-        self.assertEqual(ctx.exception.status_code, 403)
-
-    def test_global_key_still_enforced_when_allowlist_off(self) -> None:
-        self.settings.allowlist_enabled = False
-        require_user, _ = build_auth(self.settings, self.allowlist)
-        with self.assertRaises(HTTPException) as ctx:
-            asyncio.run(require_user(request()))
+            asyncio.run(self.require_user(request({"Authorization": f"Bearer {self.user_cookie}"})))
         self.assertEqual(ctx.exception.status_code, 401)
-        identity = asyncio.run(require_user(request({"Authorization": "Bearer legacy-key"})))
-        self.assertEqual(identity.id, "service")
 
-    def test_admin_session_cookie(self) -> None:
-        session = issue_admin_session("session-secret", 12)
-        identity = asyncio.run(self.require_admin(request(cookies={ADMIN_COOKIE: session})))
-        self.assertTrue(identity.admin)
+    def test_valid_session_returns_identity(self) -> None:
+        identity = asyncio.run(self.require_user(request(cookies={SESSION_COOKIE: self.user_cookie})))
+        self.assertEqual(identity.email, "ada@example.com")
+        self.assertFalse(identity.admin)
 
-    def test_admin_session_bearer_also_works(self) -> None:
-        session = issue_admin_session("session-secret", 12)
-        identity = asyncio.run(self.require_admin(request({"Authorization": f"Bearer {session}"})))
+    def test_disabled_account_invalidates_session(self) -> None:
+        self.accounts.update(self.user["id"], active=False)
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(self.require_user(request(cookies={SESSION_COOKIE: self.user_cookie})))
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_admin_requires_admin_session(self) -> None:
+        identity = asyncio.run(self.require_admin(request(cookies={SESSION_COOKIE: self.admin_cookie})))
         self.assertTrue(identity.admin)
-        user_identity = asyncio.run(self.require_user(request({"Authorization": f"Bearer {session}"})))
-        self.assertTrue(user_identity.admin)
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(self.require_admin(request(cookies={SESSION_COOKIE: self.user_cookie})))
+        self.assertEqual(ctx.exception.status_code, 403)
 
 
 if __name__ == "__main__":

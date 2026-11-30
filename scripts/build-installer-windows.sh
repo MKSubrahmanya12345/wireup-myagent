@@ -67,6 +67,11 @@ find_one() {
 command -v node >/dev/null 2>&1 || fail 'node is required to build the installer.'
 command -v npm >/dev/null 2>&1 || fail 'npm is required to build the installer.'
 command -v curl >/dev/null 2>&1 || fail 'curl is required to build the installer.'
+
+# Shipped launchers always point at the hosted agent. Never let a developer's
+# local .env bake in a localhost agent URL or an obsolete access token.
+export VITE_AGENT_BASE_URL="${VITE_AGENT_BASE_URL:-https://wireup-agent.onrender.com}"
+unset VITE_AGENT_TOKEN || true
 command -v "$BUILD_PYTHON" >/dev/null 2>&1 || fail 'python is required to build the installer.'
 [[ -d "$ROOT/frontend" ]] || fail "Missing frontend at $ROOT/frontend"
 [[ -d "$BACKEND_SRC/backend" ]] || fail "Missing backend source at $BACKEND_SRC/backend"

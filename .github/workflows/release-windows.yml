@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+env:
+  # Installed launchers connect to the hosted agent and use its cookie login.
+  VITE_AGENT_BASE_URL: 'https://wireup-agent.onrender.com'
+
 jobs:
   build:
     runs-on: windows-latest

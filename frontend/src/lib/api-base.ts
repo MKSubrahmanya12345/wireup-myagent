@@ -5,8 +5,17 @@ export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().rep
 export const DESKTOP_CLOUD_API_BASE_URL = import.meta.env.VITE_DESKTOP_BUILD === '1'
   ? (import.meta.env.VITE_DESKTOP_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
   : ''
+// Packaged launchers use the hosted agent by default. Set VITE_AGENT_BASE_URL
+// to http://127.0.0.1:4097 only when developing against a local agent.
+export const AGENT_BASE_URL = (import.meta.env.VITE_AGENT_BASE_URL ?? 'https://wireup-agent.onrender.com')
+  .trim().replace(/\/+$/, '')
 
 export const isDesktopCloudEnabled = Boolean(DESKTOP_CLOUD_API_BASE_URL)
+
+/** True when the hosted backend/agent requires an email/password session. */
+export function isLoginRequired(): boolean {
+  return Boolean(API_BASE_URL || DESKTOP_CLOUD_API_BASE_URL || import.meta.env.VITE_REQUIRE_LOGIN === '1')
+}
 
 /** Account and admin APIs use the hosted service in desktop builds. */
 export function cloudApiUrl(path: string): string {
@@ -20,21 +29,33 @@ export function apiUrl(path: string): string {
   return API_BASE_URL + path
 }
 
-let authTokenOverride: string | null | undefined
-
-/** Keep requests authenticated in privacy modes where localStorage writes fail. */
-export function setApiAuthToken(token: string | null): void {
-  authTokenOverride = token
+/**
+ * The signed-in identity lives in an HttpOnly cookie. Never put a user token in
+ * localStorage or an Authorization header from the browser.
+ */
+export function apiHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { ...extra }
 }
 
-export function apiHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  // User identity is the authorization boundary. Never bundle the deployment-wide
-  // ingress/service bearer into public JavaScript: every visitor can inspect it.
-  let jwtToken: string | null = authTokenOverride ?? null
-  if (authTokenOverride === undefined) {
-    try { jwtToken = localStorage.getItem('wireup_auth_token') } catch { /* private-mode storage may be unavailable */ }
+function isCredentialedUrl(url: string): boolean {
+  if (url.startsWith('/api/') || url.startsWith('/login')) return true
+  const bases = [API_BASE_URL, DESKTOP_CLOUD_API_BASE_URL, AGENT_BASE_URL].filter(Boolean) as string[]
+  return bases.some(base => url === base || url.startsWith(`${base}/`))
+}
+
+/**
+ * Patch fetch once at startup so every API/agent call carries the session
+ * cookie, including older call sites that only pass headers.
+ */
+export function installCookieFetch(): void {
+  if (typeof window === 'undefined') return
+  const original = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    let url = ''
+    if (typeof input === 'string') url = input
+    else if (input instanceof URL) url = input.href
+    else url = input.url
+    if (!isCredentialedUrl(url) || init?.credentials) return original(input, init)
+    return original(input, { ...init, credentials: 'include' })
   }
-  const headers: Record<string, string> = { ...extra }
-  if (jwtToken) headers.Authorization = `Bearer ${jwtToken}`
-  return headers
 }

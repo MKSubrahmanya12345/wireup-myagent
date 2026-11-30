@@ -12,6 +12,8 @@ permissions:
 env:
   WIREUP_ARDUINO_VERSION: '1.6.0'
   WIREUP_OPENCODE_VERSION: '2.2.3'
+  # Installed launchers connect to the hosted agent and use its cookie login.
+  VITE_AGENT_BASE_URL: 'https://wireup-agent.onrender.com'
 
 jobs:
   build:

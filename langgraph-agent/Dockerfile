@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PROVIDER=bedrock \
     AWS_REGION=us-east-1 \
     BEDROCK_DEFAULT_MODEL=moonshotai.kimi-k2.5 \
-    AGENT_ALLOWLIST_FILE=/app/data/allowlist.json \
+    AGENT_ACCOUNTS_FILE=/app/data/accounts.json \
     WORKSPACE=/workspace
 
 WORKDIR /app
@@ -25,5 +25,5 @@ RUN mkdir -p /app/data /workspace
 
 EXPOSE 4097
 
-# The allowlist lives on /app/data, which render.yaml mounts as a persistent disk.
+# Password hashes live on /app/data, which render.yaml mounts as a persistent disk.
 CMD ["python", "-m", "lgraph_agent"]

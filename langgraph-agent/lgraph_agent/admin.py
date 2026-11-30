@@ -1,9 +1,10 @@
-"""Allowlist-backed access control and admin sessions for the hosted agent.
+"""Email/password accounts and signed-cookie sessions for the hosted agent.
 
-The allowlist is a small JSON file so a Render persistent disk is enough: no
-extra database is required just to decide who may use the agent. Each approved
-person gets a bearer token. Tokens are stored as SHA-256 hashes; the cleartext
-is shown only once, when it is created or rotated.
+There are no user-facing bearer tokens. One account (bootstraped from
+``AGENT_ADMIN_EMAIL`` / ``AGENT_ADMIN_PASSWORD``) is the administrator; that
+account signs in at ``/login`` and creates every other account in ``/admin``.
+Passwords are stored as PBKDF2-HMAC-SHA256 hashes and sessions are HMAC-signed
+cookies, so a small JSON file on a Render disk is enough.
 """
 
 from __future__ import annotations
@@ -24,9 +25,12 @@ from typing import Any, Callable
 
 from fastapi import HTTPException, Request
 
-ADMIN_COOKIE = "wireup_agent_admin"
-USER_COOKIE = "wireup_agent_user"
-IDENTITY_RE = re.compile(r"^[A-Za-z0-9._@+-]{2,160}$")
+SESSION_COOKIE = "wireup_agent_session"
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+PBKDF2_ITERATIONS = 210_000
+MAX_EMAIL_LENGTH = 254
+MAX_NAME_LENGTH = 120
+MAX_PASSWORD_LENGTH = 1024
 
 
 def utc_now() -> str:
@@ -37,87 +41,158 @@ def secure_compare(left: str, right: str) -> bool:
     return bool(left) and bool(right) and hmac.compare_digest(left, right)
 
 
-def normalize_identity(value: str) -> str:
+def normalize_email(value: str) -> str:
     return value.strip().lower()
 
 
-def valid_identity(value: str) -> bool:
-    return bool(IDENTITY_RE.fullmatch(normalize_identity(value)))
+def valid_email(value: str) -> bool:
+    email = normalize_email(value)
+    return len(email) <= MAX_EMAIL_LENGTH and bool(EMAIL_RE.fullmatch(email))
 
 
-def hash_token(token: str) -> str:
-    return hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+def validate_password(value: str) -> str:
+    password = str(value or "")
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters.")
+    if len(password) > MAX_PASSWORD_LENGTH:
+        raise ValueError(f"Password must be at most {MAX_PASSWORD_LENGTH} characters.")
+    return password
 
 
-def extract_token(request: Request, *header_names: str) -> str:
-    authorization = request.headers.get("authorization", "").strip()
-    if authorization.lower().startswith("bearer "):
-        return authorization[7:].strip()
-    for name in header_names:
-        value = request.headers.get(name, "").strip()
-        if value:
-            return value
-    return ""
+def _b64encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _b64decode(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${_b64encode(salt)}${_b64encode(digest)}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if not password or not stored:
+        return False
+    try:
+        algorithm, raw_iterations, raw_salt, raw_digest = stored.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        iterations = int(raw_iterations)
+        salt = _b64decode(raw_salt)
+        expected = _b64decode(raw_digest)
+    except (ValueError, TypeError):
+        return False
+    if iterations <= 0 or iterations > 5_000_000:
+        return False
+    actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return hmac.compare_digest(actual, expected)
+
+
+def issue_session(secret: str, account: "Account", hours: int) -> str:
+    now = int(time.time())
+    payload = {
+        "sub": account.id,
+        "email": account.email,
+        "admin": bool(account.admin),
+        "iat": now,
+        "exp": now + int(hours) * 3600,
+    }
+    body = _b64encode(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    signature = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{body}.{signature}"
+
+
+def verify_session(token: str, secret: str) -> dict[str, Any] | None:
+    if not secret or not token or "." not in token:
+        return None
+    body, signature = token.rsplit(".", 1)
+    expected = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
+    if not secure_compare(signature, expected):
+        return None
+    try:
+        payload = json.loads(_b64decode(body))
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    try:
+        expires = float(payload.get("exp", 0))
+    except (TypeError, ValueError):
+        return None
+    if expires <= time.time():
+        return None
+    if not str(payload.get("sub") or "") or not str(payload.get("email") or ""):
+        return None
+    return payload
 
 
 @dataclass
-class Entry:
+class Account:
     id: str
-    identity: str
+    email: str
+    password_hash: str
     name: str = ""
-    token_hash: str = ""
+    admin: bool = False
     active: bool = True
     created_at: str = field(default_factory=utc_now)
-    last_used_at: str = ""
+    last_login_at: str = ""
+    source: str = "admin"
 
     @classmethod
-    def from_dict(cls, raw: Any) -> "Entry | None":
+    def from_dict(cls, raw: Any) -> "Account | None":
         if not isinstance(raw, dict):
             return None
-        identity = normalize_identity(str(raw.get("identity") or raw.get("email") or ""))
-        entry_id = str(raw.get("id") or "").strip()
-        if not identity or not entry_id:
+        email = normalize_email(str(raw.get("email") or raw.get("identity") or ""))
+        account_id = str(raw.get("id") or "").strip()
+        if not email or not account_id:
             return None
         return cls(
-            id=entry_id,
-            identity=identity,
-            name=str(raw.get("name") or ""),
-            token_hash=str(raw.get("token_hash") or raw.get("token") or ""),
+            id=account_id,
+            email=email,
+            password_hash=str(raw.get("password_hash") or ""),
+            name=str(raw.get("name") or "")[:MAX_NAME_LENGTH],
+            admin=bool(raw.get("admin", False)),
             active=bool(raw.get("active", True)),
             created_at=str(raw.get("created_at") or utc_now()),
-            last_used_at=str(raw.get("last_used_at") or ""),
+            last_login_at=str(raw.get("last_login_at") or ""),
+            source=str(raw.get("source") or "admin"),
         )
 
     def public(self) -> dict[str, Any]:
         return {
             "id": self.id,
-            "identity": self.identity,
+            "email": self.email,
             "name": self.name,
+            "admin": self.admin,
             "active": self.active,
             "created_at": self.created_at,
-            "last_used_at": self.last_used_at or None,
-            "has_token": bool(self.token_hash),
+            "last_login_at": self.last_login_at or None,
         }
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
-            "identity": self.identity,
+            "email": self.email,
             "name": self.name,
-            "token_hash": self.token_hash,
+            "password_hash": self.password_hash,
+            "admin": self.admin,
             "active": self.active,
             "created_at": self.created_at,
-            "last_used_at": self.last_used_at,
+            "last_login_at": self.last_login_at,
+            "source": self.source,
         }
 
 
-class Allowlist:
-    """Thread-safe, atomically persisted allowlist."""
+class Accounts:
+    """Thread-safe, atomically persisted account store."""
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self._lock = threading.RLock()
-        self._entries: dict[str, Entry] = {}
+        self._accounts: dict[str, Account] = {}
         self.load()
 
     def load(self) -> None:
@@ -130,14 +205,14 @@ class Allowlist:
             except Exception:
                 # A corrupt file must fail closed, not silently open the agent.
                 raw = []
-            items = raw.get("users", []) if isinstance(raw, dict) else raw
+            items = raw.get("accounts", []) if isinstance(raw, dict) else raw
             if not isinstance(items, list):
                 items = []
-            self._entries = {}
+            self._accounts = {}
             for item in items:
-                entry = Entry.from_dict(item)
-                if entry:
-                    self._entries[entry.id] = entry
+                account = Account.from_dict(item)
+                if account:
+                    self._accounts[account.id] = account
 
     def _save_locked(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -147,7 +222,10 @@ class Allowlist:
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
                 json.dump(
-                    {"version": 1, "users": [x.to_dict() for x in self._entries.values()]},
+                    {
+                        "version": 2,
+                        "accounts": [item.to_dict() for item in self._accounts.values()],
+                    },
                     handle,
                     indent=2,
                 )
@@ -160,89 +238,129 @@ class Allowlist:
                 pass
             raise
 
+    def bootstrap(self, email: str, password: str) -> tuple[Account, bool]:
+        """Ensure one env-configured administrator exists; return (account, created)."""
+        normalized = normalize_email(email)
+        if not valid_email(normalized):
+            raise ValueError("AGENT_ADMIN_EMAIL must be a valid email address.")
+        password = validate_password(password)
+        with self._lock:
+            existing = next(
+                (item for item in self._accounts.values() if item.email == normalized), None
+            )
+            created = existing is None
+            if existing is None:
+                existing = Account(
+                    id=secrets.token_hex(8),
+                    email=normalized,
+                    password_hash=hash_password(password),
+                    name="Administrator",
+                    admin=True,
+                    source="env",
+                )
+                self._accounts[existing.id] = existing
+            else:
+                existing.admin = True
+                existing.active = True
+                existing.source = "env"
+                if not verify_password(password, existing.password_hash):
+                    existing.password_hash = hash_password(password)
+            for item in self._accounts.values():
+                if item.id != existing.id and item.source == "env" and item.admin:
+                    item.admin = False
+                    item.source = "admin"
+            self._save_locked()
+            return existing, created
+
     def list(self) -> list[dict[str, Any]]:
         with self._lock:
-            entries = sorted(self._entries.values(), key=lambda x: x.created_at)
-            return [entry.public() for entry in entries]
-
-    def find_by_token(self, token: str) -> Entry | None:
-        if not token:
-            return None
-        digest = hash_token(token)
-        with self._lock:
-            return next(
-                (entry for entry in self._entries.values() if secure_compare(entry.token_hash, digest)),
-                None,
+            accounts = sorted(
+                self._accounts.values(), key=lambda item: (not item.admin, item.created_at)
             )
+            return [item.public() for item in accounts]
 
-    def find_by_identity(self, identity: str) -> Entry | None:
-        wanted = normalize_identity(identity)
+    def find_by_id(self, account_id: str) -> Account | None:
+        with self._lock:
+            return self._accounts.get(str(account_id or ""))
+
+    def find_by_email(self, email: str) -> Account | None:
+        wanted = normalize_email(email)
         if not wanted:
             return None
         with self._lock:
             return next(
-                (entry for entry in self._entries.values() if entry.identity == wanted and entry.active),
+                (item for item in self._accounts.values() if item.email == wanted and item.active),
                 None,
             )
 
-    def touch(self, entry: Entry) -> None:
+    def authenticate(self, email: str, password: str) -> Account | None:
+        account = self.find_by_email(email)
+        if not account or not password:
+            return None
+        if not verify_password(str(password), account.password_hash):
+            return None
+        return account
+
+    def touch_login(self, account: Account) -> None:
         with self._lock:
-            current = self._entries.get(entry.id)
+            current = self._accounts.get(account.id)
             if current is None:
                 return
-            current.last_used_at = utc_now()
-            entry.last_used_at = current.last_used_at
+            current.last_login_at = utc_now()
+            account.last_login_at = current.last_login_at
             self._save_locked()
 
-    def add(self, identity: str, name: str = "", token: str = "") -> tuple[dict[str, Any], str]:
-        normalized = normalize_identity(identity)
-        if not valid_identity(normalized):
-            raise ValueError("Identity must be 2-160 characters: letters, numbers, ., _, @, + or -.")
-        cleartext = token.strip() or f"wu_{secrets.token_urlsafe(24)}"
-        entry = Entry(
-            id=secrets.token_hex(6),
-            identity=normalized,
-            name=name.strip()[:120],
-            token_hash=hash_token(cleartext),
-        )
+    def add(self, email: str, password: str, name: str = "") -> dict[str, Any]:
+        normalized = normalize_email(email)
+        if not valid_email(normalized):
+            raise ValueError("Enter a valid email address.")
+        password = validate_password(password)
         with self._lock:
-            if any(item.identity == normalized for item in self._entries.values()):
-                raise ValueError("That identity is already allowlisted.")
-            self._entries[entry.id] = entry
+            if any(item.email == normalized for item in self._accounts.values()):
+                raise ValueError("An account with that email already exists.")
+            account = Account(
+                id=secrets.token_hex(8),
+                email=normalized,
+                password_hash=hash_password(password),
+                name=name.strip()[:MAX_NAME_LENGTH],
+            )
+            self._accounts[account.id] = account
             self._save_locked()
-            return entry.public(), cleartext
+            return account.public()
 
     def update(
-        self, entry_id: str, *, active: bool | None = None, name: str | None = None
+        self, account_id: str, *, active: bool | None = None, name: str | None = None
     ) -> dict[str, Any] | None:
         with self._lock:
-            entry = self._entries.get(entry_id)
-            if entry is None:
+            account = self._accounts.get(account_id)
+            if account is None:
                 return None
             if active is not None:
-                entry.active = bool(active)
+                account.active = bool(active)
             if name is not None:
-                entry.name = name.strip()[:120]
+                account.name = str(name).strip()[:MAX_NAME_LENGTH]
             self._save_locked()
-            return entry.public()
+            return account.public()
 
-    def remove(self, entry_id: str) -> bool:
+    def set_password(self, account_id: str, password: str) -> dict[str, Any] | None:
+        password = validate_password(password)
         with self._lock:
-            if self._entries.pop(entry_id, None) is None:
+            account = self._accounts.get(account_id)
+            if account is None:
+                return None
+            account.password_hash = hash_password(password)
+            account.active = True
+            self._save_locked()
+            return account.public()
+
+    def remove(self, account_id: str) -> bool:
+        with self._lock:
+            account = self._accounts.get(account_id)
+            if account is None or account.admin:
                 return False
+            del self._accounts[account_id]
             self._save_locked()
             return True
-
-    def rotate(self, entry_id: str, token: str = "") -> tuple[dict[str, Any], str] | None:
-        cleartext = token.strip() or f"wu_{secrets.token_urlsafe(24)}"
-        with self._lock:
-            entry = self._entries.get(entry_id)
-            if entry is None:
-                return None
-            entry.token_hash = hash_token(cleartext)
-            entry.active = True
-            self._save_locked()
-            return entry.public(), cleartext
 
 
 @dataclass(frozen=True)
@@ -250,92 +368,33 @@ class Identity:
     id: str
     label: str
     admin: bool = False
-    source: str = ""
+    email: str = ""
+    source: str = "session"
 
 
-def _b64encode(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-
-
-def _b64decode(value: str) -> bytes:
-    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-
-
-def issue_admin_session(secret: str, hours: int) -> str:
-    payload = {"sub": "admin", "exp": int(time.time()) + max(1, hours) * 3600}
-    body = _b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
-    signature = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
-    return f"{body}.{signature}"
-
-
-def verify_admin_session(token: str, secret: str) -> bool:
-    if not secret or "." not in token:
-        return False
-    body, signature = token.rsplit(".", 1)
-    expected = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
-    if not secure_compare(signature, expected):
-        return False
-    try:
-        payload = json.loads(_b64decode(body))
-    except Exception:
-        return False
-    return payload.get("sub") == "admin" and float(payload.get("exp", 0)) > time.time()
-
-
-def build_auth(settings: Any, allowlist: Allowlist) -> tuple[Callable[..., Any], Callable[..., Any]]:
+def build_auth(settings: Any, accounts: Accounts) -> tuple[Callable[..., Any], Callable[..., Any]]:
     """Create the FastAPI dependencies used by every protected agent route."""
 
     async def require_user(request: Request) -> Identity:
-        supplied = extract_token(request, "x-agent-token", "x-api-key") or request.cookies.get(USER_COOKIE, "")
-
-        if settings.admin_token and secure_compare(supplied, settings.admin_token):
-            return Identity("admin", "admin", True, "admin-token")
-        if settings.admin_secret and verify_admin_session(supplied, settings.admin_secret):
-            return Identity("admin", "admin", True, "admin-session")
-
-        if supplied:
-            entry = allowlist.find_by_token(supplied)
-            if entry and entry.active:
-                allowlist.touch(entry)
-                return Identity(entry.id, entry.name or entry.identity, False, "user-token")
-
-        # Backward compatibility: the shared AGENT_API_KEY plus an identity
-        # header still works, but only for someone already on the allowlist.
-        legacy_key = request.headers.get("x-api-key", "").strip() or supplied
-        if settings.api_key:
-            if secure_compare(legacy_key, settings.api_key):
-                if not settings.allowlist_enabled:
-                    return Identity("service", "service", False, "service-key")
-                claimed = request.headers.get(settings.user_header, "").strip()
-                claimed = claimed or request.query_params.get("user", "").strip()
-                entry = allowlist.find_by_identity(claimed)
-                if entry and entry.active:
-                    allowlist.touch(entry)
-                    return Identity(entry.id, entry.name or entry.identity, False, "service-key")
-                raise HTTPException(status_code=403, detail="user is not allowlisted")
-            if not settings.allowlist_enabled:
-                raise HTTPException(
-                    status_code=401,
-                    detail="invalid agent api key",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-
-        if not settings.allowlist_enabled:
-            return Identity("anonymous", "anonymous", False, "open")
-
-        if supplied:
-            raise HTTPException(status_code=403, detail="agent access token is invalid or inactive")
-        raise HTTPException(status_code=401, detail="agent access token required", headers={"WWW-Authenticate": "Bearer"})
+        payload = verify_session(request.cookies.get(SESSION_COOKIE, ""), settings.admin_secret)
+        if payload is None:
+            raise HTTPException(
+                status_code=401,
+                detail="sign in with your email and password at /login",
+            )
+        account = accounts.find_by_id(str(payload.get("sub") or ""))
+        if (
+            account is None
+            or not account.active
+            or account.email != normalize_email(str(payload.get("email") or ""))
+        ):
+            raise HTTPException(status_code=401, detail="session is no longer valid")
+        return Identity(account.id, account.email, account.admin, account.email, "session")
 
     async def require_admin(request: Request) -> Identity:
-        supplied = extract_token(request, "x-admin-token")
-        if settings.admin_token and secure_compare(supplied, settings.admin_token):
-            return Identity("admin", "admin", True, "admin-token")
-        if settings.admin_secret and verify_admin_session(supplied, settings.admin_secret):
-            return Identity("admin", "admin", True, "session")
-        cookie = request.cookies.get(ADMIN_COOKIE, "")
-        if cookie and verify_admin_session(cookie, settings.admin_secret):
-            return Identity("admin", "admin", True, "session")
-        raise HTTPException(status_code=401, detail="admin login required", headers={"WWW-Authenticate": "Bearer"})
+        identity = await require_user(request)
+        if not identity.admin:
+            raise HTTPException(status_code=403, detail="admin account required")
+        return identity
 
     return require_user, require_admin

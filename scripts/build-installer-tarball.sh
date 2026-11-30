@@ -19,6 +19,11 @@ command -v python3 >/dev/null 2>&1 || fail 'python3 is required to build the ins
 [[ -d "$BACKEND_SRC/backend" ]] || fail "Missing backend source at $BACKEND_SRC/backend"
 [[ -f "$ROOT/node_modules/.bin/electron-builder" ]] || fail 'Run npm install in wireup-mcp first.'
 
+# Shipped launchers always point at the hosted agent. Never let a developer's
+# local .env bake in a localhost agent URL or an obsolete access token.
+export VITE_AGENT_BASE_URL="${VITE_AGENT_BASE_URL:-https://wireup-agent.onrender.com}"
+unset VITE_AGENT_TOKEN || true
+
 if [[ "${WIREUP_SKIP_BUILD:-0}" == '1' ]]; then
   [[ -f "$ROOT/frontend/dist/index.html" ]] || fail 'Missing frontend/dist; build it first.'
   [[ -x "$ROOT/release/linux-unpacked/wireup-mcp" ]] || fail 'Missing release/linux-unpacked/wireup-mcp; build it first.'

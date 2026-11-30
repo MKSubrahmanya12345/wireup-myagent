@@ -119,20 +119,20 @@ def create_app(**_ignored):
     application.add_middleware(SecurityMiddleware)
 
     allowed_origins = [
-        value.strip()
+        value.strip().rstrip('/')
         for value in os.getenv('WIREUP_ALLOWED_ORIGINS', '').split(',')
-        if value.strip()
+        if value.strip() and value.strip() != '*'
     ]
     application.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
-        # The packaged desktop app serves its UI from a loopback port chosen at
-        # runtime. Its account and Bedrock requests go to this hosted API with
-        # per-user bearer tokens; cookies and ambient credentials are disabled.
+        # The packaged desktop app serves its UI from an OS-chosen loopback port.
+        # Browser sessions now use an HttpOnly cookie, so credentialed CORS with
+        # explicit origins is required; wildcards cannot be combined with cookies.
         allow_origin_regex=r'^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?$',
         allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allow_headers=['authorization', 'content-type', 'x-user-token', 'x-beta-token'],
-        allow_credentials=False,
+        allow_credentials=True,
     )
 
     @application.exception_handler(Exception)

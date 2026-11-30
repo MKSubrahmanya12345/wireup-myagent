@@ -20,30 +20,24 @@ padding:10px 12px;font:inherit;outline:none}input:focus{border-color:#666}
 button{background:#28282c;color:#ddd;border:1px solid #444;border-radius:8px;margin-left:8px;
 padding:8px 14px;font:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
 button.stop{background:#3a2428;color:#ffb4bc;border-color:#5b333a}
-#top{position:fixed;top:10px;right:14px;z-index:2;font-size:12px}#top a{color:#8fa8c7;text-decoration:none}
-#log{padding-top:42px}
+#top{position:fixed;top:10px;right:14px;z-index:2;font-size:12px;display:flex;gap:12px;align-items:center}
+#top a,#top button{color:#8fa8c7;text-decoration:none;background:none;border:0;padding:0;margin:0;font-size:12px;cursor:pointer}
+#who{color:#9a9aa0}#log{padding-top:42px}
 </style>
 </head>
 <body>
-<div id="top"><a href="/admin">admin</a></div>
+<div id="top"><span id="who"></span><a id="admin" class="hidden" href="/admin">admin</a><button id="signout" type="button">sign out</button></div>
 <div id="log"></div>
 <div id="bar"><input id="text" autofocus placeholder="message" autocomplete="off"><button id="send">send</button><button id="stop" class="stop" disabled>stop</button></div>
 <script>
 const log=document.getElementById('log'),input=document.getElementById('text');
 const sendBtn=document.getElementById('send'),stopBtn=document.getElementById('stop');
-const TOKEN_KEY='wireup-agent-token';
+const who=document.getElementById('who');
 let session=sessionStorage.getItem('session')||'',busy=false,controller=null,stopped=false;
+function toLogin(){location.replace('/login?next='+encodeURIComponent(location.pathname+location.search))}
 async function authFetch(url,options={}){
-  const {noRetry,...rest}=options,token=localStorage.getItem(TOKEN_KEY)||'';
-  const headers=Object.assign({},token?{'Authorization':'Bearer '+token}:{},rest.headers||{});
-  const response=await fetch(url,Object.assign({},rest,{headers}));
-  if(!noRetry&&(response.status===401||response.status===403)){
-    const entered=prompt('WireUp agent access token (ask the admin)');
-    if(entered&&entered.trim()){
-      localStorage.setItem(TOKEN_KEY,entered.trim());
-      return authFetch(url,Object.assign({},rest,{noRetry:true}));
-    }
-  }
+  const response=await fetch(url,Object.assign({},options,{credentials:'include'}));
+  if(response.status===401){toLogin();throw new Error('sign in required')}
   return response;
 }
 const LABELS={
@@ -56,10 +50,10 @@ const LABELS={
   wireup_remove_wire:'Removing wire',wireup_validate_circuit:'Validating circuit',
   wireup_analyze_preflight:'Checking power and pins',wireup_generate_bom:'Generating parts list',
   wireup_generate_firmware:'Generating firmware',wireup_read_firmware:'Reading firmware',
-  wireup_edit_firmware:'Editing firmware',wireup_compile_firmware:'Compiling firmware',
-  wireup_read_compiler_errors:'Reading compiler errors',wireup_run_simulation:'Running simulation',
-  wireup_stop_simulation:'Stopping simulation',wireup_read_serial:'Reading serial data',
-  wireup_send_serial:'Sending serial data',wireup_verify_behavior:'Verifying behavior',
+  wireup_edit_firmware:'Editing firmware',wireup_read_compiler_errors:'Reading compiler errors',
+  wireup_run_simulation:'Running simulation',wireup_stop_simulation:'Stopping simulation',
+  wireup_read_serial:'Reading serial data',wireup_send_serial:'Sending serial data',
+  wireup_verify_behavior:'Verifying behavior',
   read:'Reading file',write:'Writing file',edit:'Editing file',glob:'Finding files',
   grep:'Searching files',shell:'Running command',execute:'Running tool script'
 };
@@ -132,12 +126,25 @@ async function send(){
         if(event.type==='error')add(event.error,'tool');
       }
     }
-  }catch(error){if(!stopped)add(String(error),'tool')}
+  }catch(error){if(!stopped&&error.message!=='sign in required')add(String(error),'tool')}
   finally{controller=null;setBusy(false)}
 }
 sendBtn.onclick=send;
 stopBtn.onclick=stop;
 input.addEventListener('keydown',event=>{if(event.key==='Enter')send()});
+document.getElementById('signout').onclick=async()=>{
+  await fetch('/api/logout',{method:'POST',credentials:'include'}).catch(()=>{});
+  sessionStorage.removeItem('session');toLogin();
+};
+(async()=>{
+  try{
+    const response=await fetch('/api/me',{credentials:'include'});
+    if(!response.ok)return toLogin();
+    const me=await response.json();
+    who.textContent=me.email;
+    if(me.admin)document.getElementById('admin').classList.remove('hidden');
+  }catch(error){toLogin()}
+})();
 </script>
 </body>
 </html>

@@ -100,9 +100,10 @@ For a hosted backend, export `WIREUP_MCP_TOKEN` and add this header to the serve
 ## Hosted backend + LangGraph agent
 
 `render.yaml` deploys the FastAPI backend, the LangGraph agent and a 14-minute
-keepalive cron job to Render. The agent has an admin allowlist at `/admin`: only
-people approved there (and holding their generated bearer token) can use chat or
-model endpoints. See `RENDER_DEPLOYMENT.md` and `langgraph-agent/README.md`.
+keepalive cron job to Render. Sign in with your email and password at `/login`;
+the session is an HttpOnly cookie, and there are no user-facing bearer tokens.
+The administrator creates accounts in the backend admin area and in the agent's
+`/admin`. See `RENDER_DEPLOYMENT.md` and `langgraph-agent/README.md`.
 
 ## Releases
 
@@ -117,4 +118,7 @@ Actions tab. Two GitHub Releases are published:
   extract it and run `./install.sh`. Same bundled payload for Linux.
 
 Both workflows build from this repo only (the backend is in-repo under
-`backend/`); no separate backend checkout is needed.
+`backend/`); no separate backend checkout is needed. Installed launchers point
+at the hosted LangGraph agent (`https://wireup-agent.onrender.com`) and use its
+email/password cookie login — no agent token is baked into the installer. The
+agent repo publishes its own release/tag workflow from `langgraph-agent/`.

@@ -6,8 +6,8 @@ services:
     name: wireup-langgraph-agent
     runtime: docker
     region: oregon
-    # A persistent disk requires a paid plan; it keeps the admin allowlist
-    # across deploys instead of resetting it every restart.
+    # A persistent disk requires a paid plan; it keeps email/password accounts
+    # across deploys instead of resetting them every restart.
     plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -35,12 +35,21 @@ services:
         sync: false
       - key: WIREUP_MCP_TOKEN
         sync: false
+      - key: AGENT_ADMIN_EMAIL
+        sync: false
       - key: AGENT_ADMIN_PASSWORD
         sync: false
-      - key: AGENT_ALLOWLIST_ENABLED
-        value: true
-      - key: AGENT_ALLOWLIST_FILE
-        value: /app/data/allowlist.json
+      - key: AGENT_ADMIN_SECRET
+        generateValue: true
+      - key: AGENT_ACCOUNTS_FILE
+        value: /app/data/accounts.json
+      - key: AGENT_SESSION_HOURS
+        value: 12
+      # Set this to the exact frontend origin, e.g. https://wireup-myagent.onrender.com
+      - key: AGENT_ALLOWED_ORIGINS
+        sync: false
+      - key: AGENT_COOKIE_SAMESITE
+        value: none
       - key: AGENT_COOKIE_SECURE
         value: true
       - key: WORKSPACE

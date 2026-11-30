@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AndroidSimPanel } from '@/components/android-sim-panel'
 import { HardwareWorkspace } from '@/components/hardware/hardware-workspace'
+import { LoginPage } from '@/components/login-page'
 import { PromptHome } from '@/components/prompt-home'
 import { ProjectFileContent, ProjectFileList, ProjectFilesProvider, useProjectFiles } from '@/components/project-file-viewer'
+import { apiUrl, isLoginRequired } from '@/lib/api-base'
 import { hardwareApi, type HardwareProjectSummary } from '@/lib/hardware'
 import { sourceLanguage } from '@/lib/source-highlight'
 
@@ -104,16 +106,53 @@ function ProjectWorkspaceRoute() {
   return <ProjectFilesProvider projectId={projectId}><ProjectWorkspace initialPrompt={initialPrompt} /></ProjectFilesProvider>
 }
 
+/** Hosted builds default to the login page until the cookie session is valid. */
+function AuthGate({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const [ready, setReady] = useState(!isLoginRequired())
+
+  useEffect(() => {
+    if (!isLoginRequired()) return
+    if (location.pathname === '/login') {
+      setReady(true)
+      return
+    }
+    let active = true
+    setReady(false)
+    const next = encodeURIComponent(location.pathname + location.search)
+    const fetchSession = async () => {
+      try {
+        const response = await fetch(apiUrl('/api/auth/me'), { credentials: 'include' })
+        if (!active) return
+        if (response.ok) setReady(true)
+        else window.location.replace(`/login?next=${next}`)
+      } catch {
+        if (active) window.location.replace(`/login?next=${next}`)
+      }
+    }
+    void fetchSession()
+    return () => { active = false }
+  }, [location.pathname, location.search])
+
+  if (!ready) {
+    return <main className="p-8 text-[#8f929a]">Checking your session…</main>
+  }
+  return <>{children}</>
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<PromptHome />} />
-        <Route path="/prompt" element={<PromptHome />} />
-        <Route path="/projects" element={<ProjectPicker />} />
-        <Route path="/project/:projectId" element={<ProjectWorkspaceRoute />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <AuthGate>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/" element={<PromptHome />} />
+          <Route path="/prompt" element={<PromptHome />} />
+          <Route path="/projects" element={<ProjectPicker />} />
+          <Route path="/project/:projectId" element={<ProjectWorkspaceRoute />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthGate>
     </BrowserRouter>
   )
 }

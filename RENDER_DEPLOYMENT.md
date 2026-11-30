@@ -5,7 +5,7 @@
 | Resource | Purpose | Image / command |
 | --- | --- | --- |
 | `wireup-backend` | WireUp FastAPI backend + MCP tools | `backend/Dockerfile` |
-| `wireup-langgraph-agent` | Hosted LangGraph agent with admin allowlist | `langgraph-agent/Dockerfile` |
+| `wireup-langgraph-agent` | Hosted LangGraph agent with email/password login | `langgraph-agent/Dockerfile` |
 | `wireup-keepalive` | Self-request every 14 minutes | `scripts/keepalive.py` |
 
 ## Host only the agent
@@ -17,8 +17,9 @@ If you do **not** want to deploy the WireUp backend, use
    files: `Dockerfile`, `requirements.txt`, `lgraph_agent/`, `render.yaml`,
    `keepalive.py`, `.dockerignore`).
 2. In Render, choose **New → Blueprint** and select that `render.yaml`.
-3. Fill `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AGENT_ADMIN_PASSWORD`, and
-   `SELF_PING_URL` (for example `https://<your-agent>.onrender.com/health`).
+3. Fill `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AGENT_ADMIN_EMAIL`,
+   `AGENT_ADMIN_PASSWORD`, `AGENT_ALLOWED_ORIGINS`, and `SELF_PING_URL` (for
+   example `https://<your-agent>.onrender.com/health`).
    `WIREUP_MCP_URL` / `WIREUP_MCP_TOKEN` can be left empty if there is no WireUp
    backend; the agent still boots and serves `/health`, just without the
    `wireup_*` tools.
@@ -33,16 +34,17 @@ The same `Dockerfile` also works from the monorepo: build it with the
 1. Push this repo to GitHub/GitLab.
 2. In Render, choose **New → Blueprint** and select `render.yaml`.
 3. Fill the `sync: false` values:
-   - Backend: `DATABASE_URL`, `WIREUP_ACCESS_TOKEN`, `WIREUP_ALLOWED_ORIGINS`,
-     `WIREUP_MCP_TOKEN`, optional relay/compiler URLs, and AWS keys if the backend
-     also calls Bedrock.
+   - Backend: `DATABASE_URL`, `WIREUP_ACCESS_TOKEN`, `WIREUP_ALLOWED_ORIGINS`
+     (the exact frontend origin), `WIREUP_MCP_TOKEN`, optional relay/compiler
+     URLs, and AWS keys if the backend also calls Bedrock.
    - Agent: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `WIREUP_MCP_URL`
      (for example `https://wireup-backend.onrender.com/api/mcp/http`),
-     `WIREUP_MCP_TOKEN` (same value as the backend), and `AGENT_ADMIN_PASSWORD`.
+     `WIREUP_MCP_TOKEN` (same value as the backend), `AGENT_ADMIN_EMAIL`,
+     `AGENT_ADMIN_PASSWORD`, and `AGENT_ALLOWED_ORIGINS`.
    - Keepalive: `SELF_PING_URL`, for example
      `https://wireup-langgraph-agent.onrender.com/health`.
-4. Deploy. The agent's allowlist is stored on the mounted disk at
-   `/app/data/allowlist.json`, so it survives redeploys.
+4. Deploy. The agent's password hashes are stored on the mounted disk at
+   `/app/data/accounts.json`, so accounts survive redeploys.
 
 The backend image keeps `backend.run` behaviour: Render's `PORT` makes it bind
 `0.0.0.0` and disables the reloader. `/api/health` is public when
@@ -54,37 +56,45 @@ the access keys supplied above; no keys are baked into the image. If WireUp
 MCP is temporarily unreachable, the agent still boots and serves `/health`;
 it retries the MCP connection every 30 seconds.
 
-## 2. Allow people into the agent
+## 2. Sign in and add accounts
 
-Setting `AGENT_ADMIN_PASSWORD` automatically enables the allowlist. Open:
+Both apps use the same email/password model and HttpOnly cookie sessions. No
+user-facing token is issued or stored in the browser.
 
-```
-https://wireup-langgraph-agent.onrender.com/admin
-```
+- WireUp studio: open the hosted frontend; unauthenticated users land on
+  `/login`. The administrator is bootstrapped on a fresh database by
+  `backend/scripts/create_admin.py`; additional accounts are created in the
+  backend admin area.
+- LangGraph agent: open `/login` at the agent origin and sign in with
+  `AGENT_ADMIN_EMAIL` / `AGENT_ADMIN_PASSWORD`. Then open `/admin` to create
+  accounts for everyone else, reset passwords, or disable/remove accounts.
 
-Sign in with that password, add each person's email/username, and copy the
-one-time token shown after creation. Tokens are stored as SHA-256 hashes and
-cannot be retrieved later — use **New token** in the admin table to rotate one.
-**Revoke** disables a person without deleting their row.
+Passwords are stored as PBKDF2 hashes (backend uses bcrypt) — never cleartext.
+Until an account signs in, all agent chat/model endpoints return `401`.
+`/login`, `/health` and `/api/info` stay public for the login page, Render
+health checks, and the keepalive.
 
-Until someone is on the list, all chat/model endpoints return `401`/`403`.
-`/health` and `/admin` stay reachable: the first is for Render health checks and
-the keepalive, the second is the login page.
-
-Users enter the token when the standalone agent UI prompts for it, or the
-WireUp frontend can be built with:
+For the WireUp frontend dock, set only the agent origin:
 
 ```
 VITE_AGENT_BASE_URL=https://wireup-langgraph-agent.onrender.com
-VITE_AGENT_TOKEN=wu_...
 ```
 
-For API/OpenAI-compatible clients, send `Authorization: Bearer wu_...`.
-`AGENT_API_KEY` still works as a legacy shared key, but with the allowlist on it
-must be paired with `X-Agent-User: <approved email>`.
+The dock opens the agent's login page when it receives `401`. Cookie auth needs
+`AGENT_ALLOWED_ORIGINS` to name the exact frontend origin and
+`AGENT_COOKIE_SAMESITE=none` when the two services are on different sites. The
+backend equivalent is `WIREUP_ALLOWED_ORIGINS` plus `WIREUP_COOKIE_SAMESITE=none`.
 
-Sessions are bound to the token that created them. Admin tokens can inspect all
-sessions; regular users only see their own.
+For API/OpenAI-compatible clients, sign in first with a cookie jar:
+
+```
+curl -c cookies.txt -b cookies.txt -X POST https://<agent>/api/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"person@example.com","password":"..."}'
+```
+
+Then keep sending the same cookie. Sessions are bound to the account that
+created them; admins can see all sessions, regular users only their own.
 
 ## 3. 14-minute keepalive
 

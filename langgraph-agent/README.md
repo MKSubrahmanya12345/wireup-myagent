@@ -44,22 +44,32 @@ Blueprint from `render.yaml` inside it:
 docker build . -t wireup-langgraph-agent   # from langgraph-agent/
 docker run --rm -p 4097:4097 \
   -e PROVIDER=bedrock -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
-  -e AGENT_ADMIN_PASSWORD=... wireup-langgraph-agent
+  -e AGENT_ADMIN_EMAIL=admin@example.com -e AGENT_ADMIN_PASSWORD=... \
+  wireup-langgraph-agent
 ```
 
 On Render the Blueprint creates the agent web service (with a 1 GB disk at
-`/app/data` for the allowlist) and a 14-minute keepalive cron using
+`/app/data` for password hashes) and a 14-minute keepalive cron using
 `keepalive.py`. Fill `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-`AGENT_ADMIN_PASSWORD`, and `SELF_PING_URL` in the dashboard. `WIREUP_MCP_URL`
-is optional; without it the agent still boots and serves `/health`, but the
-`wireup_*` tools are unavailable. Full steps are in `../RENDER_DEPLOYMENT.md`.
+`AGENT_ADMIN_EMAIL`, `AGENT_ADMIN_PASSWORD`, `AGENT_ALLOWED_ORIGINS`, and
+`SELF_PING_URL` in the dashboard. `WIREUP_MCP_URL` is optional; without it the
+agent still boots and serves `/health`, but the `wireup_*` tools are
+unavailable. Full steps are in `../RENDER_DEPLOYMENT.md`.
+
+Pushing `main` to `https://github.com/MKSubrahmanya12345/wireup-agent.git`
+triggers Render's automatic deploy. Packaged WireUp launchers connect to the
+hosted agent (`https://wireup-agent.onrender.com` by default), open `/login`
+when the cookie session is missing, and only let accounts created in `/admin`
+use chat or tools. `AGENT_COOKIE_SAMESITE` defaults to `none` when an https
+frontend origin is configured, so cross-site launcher cookies work.
 
 ## Endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/` | Plain chat UI (message list + input only) |
-| GET | `/admin` | Admin login + allowlist manager |
+| GET | `/` | Plain chat UI; redirects to `/login` when signed out |
+| GET | `/login` | Email/password sign-in page |
+| GET | `/admin` | Admin account manager (admin accounts only) |
 | GET | `/health` | MCP state, tool count, provider config (public) |
 | GET | `/api/info` | OpenCode-like info surface (public) |
 | GET | `/api/tools` | Native vs WireUp tool names |
@@ -73,50 +83,49 @@ is optional; without it the agent still boots and serves `/health`, but the
 | POST | `/api/mcp/reconnect` | Re-discover MCP tools |
 | GET | `/v1/models` | OpenAI-compatible model list |
 | POST | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
-| GET/POST | `/api/admin/session`, `/api/admin/login`, `/api/admin/logout` | Admin session |
-| GET/POST | `/api/admin/allowlist` | List / approve people |
-| PATCH/DELETE | `/api/admin/allowlist/{id}` | Revoke/restore or remove a person |
-| POST | `/api/admin/allowlist/{id}/rotate` | Issue a replacement token |
+| GET | `/api/me` | Signed-in account |
+| POST | `/api/login`, `/api/logout` | Email/password sign-in and sign-out |
+| GET/POST | `/api/admin/users` | List / create accounts |
+| PATCH/DELETE | `/api/admin/users/{id}` | Disable/enable or remove an account |
+| POST | `/api/admin/users/{id}/password` | Reset an account password |
 
-Set `AGENT_ADMIN_PASSWORD` (or `AGENT_ADMIN_TOKEN`) to enable the allowlist.
-Every chat/model endpoint then requires `Authorization: Bearer <user-token>`
-issued from `/admin`; `/health` and `/api/info` stay public. Sessions are bound
-to the person who created them. See `../RENDER_DEPLOYMENT.md` for the hosted
-setup and the 14-minute keepalive.
+The admin account comes from `AGENT_ADMIN_EMAIL` / `AGENT_ADMIN_PASSWORD`. Sign
+in at `/login`, then open `/admin` to create accounts for everyone else. Every
+chat/model endpoint requires an HttpOnly signed-cookie session; there are no
+user-facing bearer tokens. `/login`, `/health` and `/api/info` stay public.
+Sessions are bound to the account that created them. See
+`../RENDER_DEPLOYMENT.md` for the hosted setup and the 14-minute keepalive.
 
 Example:
 
 ```bash
-curl -sN http://127.0.0.1:4097/api/chat \
+curl -c cookies.txt -b cookies.txt \
+  -X POST http://127.0.0.1:4097/api/login \
   -H 'content-type: application/json' \
-  -H 'authorization: Bearer wu_...' \
+  -d '{"email":"admin@example.com","password":"your-password"}'
+
+curl -b cookies.txt -sN http://127.0.0.1:4097/api/chat \
+  -H 'content-type: application/json' \
   -d '{"message":"check wireup status and list projects"}'
 
-curl -s http://127.0.0.1:4097/v1/chat/completions \
+curl -b cookies.txt -s http://127.0.0.1:4097/v1/chat/completions \
   -H 'content-type: application/json' \
-  -H 'authorization: Bearer wu_...' \
   -d '{"model":"auto","messages":[{"role":"user","content":"hello"}]}'
 ```
 
-Point any OpenAI SDK at it:
-
-```python
-from openai import OpenAI
-client = OpenAI(base_url="http://127.0.0.1:4097/v1", api_key="wu_...")
-print(client.chat.completions.create(
-    model="auto", messages=[{"role": "user", "content": "hello"}]
-).choices[0].message.content)
-```
+OpenAI-compatible clients must first sign in with a cookie jar and keep sending
+that cookie (or call through the WireUp frontend, which does it automatically).
 
 ## WireUp dock tab
 
 The hardware workspace dock now has an **agent** tab beside Terminal. It keeps one
 conversation per WireUp project (`wireup-<projectId>`), streams tokens and tool
 activity into the dock, and calls the agent at `VITE_AGENT_BASE_URL`
-(default `http://127.0.0.1:4097`). Start `./run.sh` first; the service allows
-cross-origin requests via `AGENT_ALLOWED_ORIGINS` (default `*`). When the agent
-allowlist is enabled, set `VITE_AGENT_TOKEN` (or paste the token into the prompt
-shown on a 401) so the dock sends `Authorization: Bearer <token>`.
+(default `http://127.0.0.1:4097`). Start `./run.sh` first. The dock sends cookies
+with every request and links to the agent's `/login` page on `401`; there is no
+token prompt. Cross-origin deployments must list the exact frontend origin in
+`AGENT_ALLOWED_ORIGINS` and use `AGENT_COOKIE_SAMESITE=none` when frontend and
+agent are on different sites.
 
 ## Providers
 

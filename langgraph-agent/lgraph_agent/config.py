@@ -9,6 +9,7 @@ auto-connects to MCP and to the free-model relay with zero manual setup.
 from __future__ import annotations
 
 import os
+import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -53,6 +54,10 @@ def _env(*names: str) -> str:
     return ""
 
 
+def normalize_email(value: str) -> str:
+    return value.strip().lower()
+
+
 def load_environment() -> None:
     """Load .env files from specific to general without overriding real env vars."""
     for path in (AGENT_DIR / ".env", REPO_ROOT / ".env", REPO_ROOT / "backend" / ".env"):
@@ -64,15 +69,29 @@ def load_environment() -> None:
 class Settings:
     host: str = "127.0.0.1"
     port: int = 4097
-    api_key: str = ""
 
+    # Email/password accounts. The admin account is bootstrapped from env on
+    # startup; every other account is created in /admin. No bearer tokens.
+    admin_email: str = ""
     admin_password: str = ""
-    admin_token: str = ""
     admin_secret: str = ""
-    allowlist_enabled: bool = False
-    allowlist_path: Path = field(default_factory=lambda: AGENT_DIR / "data" / "allowlist.json")
-    user_header: str = "X-Agent-User"
-    admin_session_hours: int = 12
+    accounts_path: Path = field(default_factory=lambda: AGENT_DIR / "data" / "accounts.json")
+    session_hours: int = 12
+    allowed_origins: tuple[str, ...] = (
+        # Local dev plus the hosted WireUp frontend; packaged launchers are
+        # matched by allow_origin_regex below (random loopback port).
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:4173",
+        "http://localhost:4173",
+        "https://wireup-myagent.onrender.com",
+    )
+    # "auto" becomes None on HTTPS (hosted cross-site launcher) and Lax locally.
+    cookie_samesite: str = "auto"
+    # Packaged launchers serve their UI from a random loopback port, so CORS and
+    # login redirects must accept any localhost/127.0.0.1 origin as well as the
+    # explicit hosted origins above.
+    allow_origin_regex: str = r"^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?$"
 
     provider: str = "auto"
     openai_model: str = "auto"
@@ -113,24 +132,26 @@ class Settings:
         if not base_url and relax_token:
             base_url = f"{relay_url}/v1" if relay_url else "http://127.0.0.1:10000/v1"
 
+        admin_email = _env("AGENT_ADMIN_EMAIL", "ADMIN_EMAIL") or "admin@wireup.local"
         admin_password = _env("AGENT_ADMIN_PASSWORD", "ADMIN_PASSWORD")
-        admin_token = _env("AGENT_ADMIN_TOKEN")
-        allowlist_raw = _env("AGENT_ALLOWLIST_ENABLED", "ALLOWLIST_ENABLED").lower()
-        if allowlist_raw in {"1", "true", "yes", "on"}:
-            allowlist_enabled = True
-        elif allowlist_raw in {"0", "false", "no", "off"}:
-            allowlist_enabled = False
-        else:
-            # Setting an admin credential turns on the allowlist by default.
-            allowlist_enabled = bool(admin_password or admin_token)
-        raw_allowlist_path = _env("AGENT_ALLOWLIST_FILE")
-        allowlist_path = (
-            Path(raw_allowlist_path).expanduser()
-            if raw_allowlist_path
-            else AGENT_DIR / "data" / "allowlist.json"
+        raw_origins = _env("AGENT_ALLOWED_ORIGINS")
+        origins = (
+            tuple(item.strip().rstrip("/") for item in raw_origins.split(",") if item.strip() and item.strip() != "*")
+            if raw_origins
+            else Settings.__dataclass_fields__["allowed_origins"].default
         )
-        if not allowlist_path.is_absolute():
-            allowlist_path = (REPO_ROOT / allowlist_path).resolve()
+        raw_samesite = _env("AGENT_COOKIE_SAMESITE", "").strip().lower()
+        samesite = (
+            raw_samesite if raw_samesite in {"auto", "lax", "none", "strict"} else "auto"
+        )
+        raw_accounts_path = _env("AGENT_ACCOUNTS_FILE")
+        accounts_path = (
+            Path(raw_accounts_path).expanduser()
+            if raw_accounts_path
+            else AGENT_DIR / "data" / "accounts.json"
+        )
+        if not accounts_path.is_absolute():
+            accounts_path = (REPO_ROOT / accounts_path).resolve()
 
         raw_workspace = _env("WORKSPACE", "WIREUP_PROJECTS_DIR")
         workspace = Path(raw_workspace).expanduser() if raw_workspace else REPO_ROOT
@@ -140,14 +161,17 @@ class Settings:
         return cls(
             host=_env("HOST", "AGENT_HOST") or "127.0.0.1",
             port=int(port) if port.isdigit() else 4097,
-            api_key=_env("AGENT_API_KEY"),
+            admin_email=normalize_email(admin_email),
             admin_password=admin_password,
-            admin_token=admin_token,
-            admin_secret=_env("AGENT_ADMIN_SECRET") or admin_password or admin_token,
-            allowlist_enabled=allowlist_enabled,
-            allowlist_path=allowlist_path,
-            user_header=_env("AGENT_USER_HEADER") or "X-Agent-User",
-            admin_session_hours=_int_env("AGENT_ADMIN_SESSION_HOURS", 12),
+            admin_secret=_env("AGENT_ADMIN_SECRET") or admin_password or secrets.token_urlsafe(32),
+            accounts_path=accounts_path,
+            session_hours=max(1, _int_env("AGENT_SESSION_HOURS", 12)),
+            allowed_origins=origins,
+            cookie_samesite=samesite,
+            allow_origin_regex=(
+                _env("AGENT_ALLOW_ORIGIN_REGEX").strip()
+                or Settings.__dataclass_fields__["allow_origin_regex"].default
+            ),
             provider=_env("PROVIDER", "MODEL_PROVIDER") or "auto",
             openai_model=_env("OPENAI_MODEL", "OPENCODE_MODEL") or "auto",
             openai_api_key=_env("OPENAI_API_KEY") or relax_token,

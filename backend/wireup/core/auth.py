@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 import bcrypt
 from jose import JWTError, jwt
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,10 @@ from backend.wireup.core.database import get_db
 from backend.wireup.core.db_models import User
 
 PRIMARY_ADMIN_EMAIL = "admin@wireup.space"
+
+# Browser sessions live in an HttpOnly cookie. The JWT inside is opaque to
+# JavaScript and is never stored in localStorage or shown to the user.
+SESSION_COOKIE = "wireup_session"
 
 FORBIDDEN_JWT_SECRETS = frozenset({
     "wireup-secret-key-change-in-production-min-32-chars",
@@ -115,16 +119,63 @@ def _local_guest_allowed(request: Request) -> bool:
         return False
 
 
-def user_token_from_request(request: Request) -> Optional[str]:
-    """Return the *user* JWT from a request, whichever header carries it.
+def session_cookie_secure(request: Request) -> bool:
+    """Secure cookies on HTTPS (including Render's TLS-terminating proxy)."""
+    forwarded = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return (
+        request.url.scheme == "https"
+        or forwarded == "https"
+        or os.getenv("WIREUP_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes", "on")
+    )
 
-    The browser sends `Authorization: Bearer <WIREUP_ACCESS_TOKEN>` to pass the
-    production ingress gate and the signed-in user's JWT in `X-User-Token`
-    (see frontend/src/lib/api-base.ts). Reading only the Authorization bearer
-    therefore rejected every admin/JWT call with 401 the moment an ingress
-    token was configured. `backend/hardware_auth.py` already accepts both
-    shapes; this keeps the strict `Depends(get_current_user)` routes in step.
+
+def session_cookie_samesite() -> str:
+    value = os.getenv("WIREUP_COOKIE_SAMESITE", "").strip().lower()
+    if value in ("lax", "none", "strict"):
+        return value
+    # A hosted frontend on another origin needs None; local/desktop same-origin
+    # usage stays on Lax unless explicitly overridden.
+    origins = (item.strip() for item in os.getenv("WIREUP_ALLOWED_ORIGINS", "").split(","))
+    return "none" if any(item.startswith("https://") for item in origins) else "lax"
+
+
+def set_session_cookie(response: Response, request: Request, token: str) -> None:
+    max_age = int(os.getenv("JWT_EXPIRATION_HOURS", "24") or 24) * 3600
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        secure=session_cookie_secure(request),
+        samesite=session_cookie_samesite(),
+        max_age=max(3600, max_age),
+        path="/",
+    )
+
+
+def clear_session_cookie(response: Response, request: Request | None = None) -> None:
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        samesite=session_cookie_samesite(),
+        secure=session_cookie_secure(request) if request is not None else (
+            os.getenv("WIREUP_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes", "on")
+        ),
+    )
+
+
+def user_token_from_request(request: Request) -> Optional[str]:
+    """Return the signed-in user's JWT from the HttpOnly session cookie.
+
+    Header tokens are still accepted for non-browser API clients, but the
+    browser never stores or sends a user-facing token itself.
     """
+
+    try:
+        cookie_token = (request.cookies.get(SESSION_COOKIE) or "").strip()
+    except Exception:
+        cookie_token = ""
+    if cookie_token:
+        return cookie_token
 
     authorization = (request.headers.get("authorization") or "").strip()
     candidate = ""

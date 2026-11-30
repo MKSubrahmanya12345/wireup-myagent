@@ -70,6 +70,34 @@ def _loopback_origin(value):
         return False
 
 
+SESSION_COOKIE = 'wireup_session'
+
+
+def _cookie_value(headers, name):
+    """Read one cookie from raw ASGI headers without a Request object."""
+    for raw in headers.get(b'cookie', []):
+        for part in raw.decode('latin-1').split(';'):
+            key, separator, value = part.strip().partition('=')
+            if separator and key == name:
+                return value
+    return ''
+
+
+def _jwt_subject(token, allow_ephemeral_dev=True):
+    if not token or not _JWT_AVAILABLE:
+        return None
+    try:
+        from backend.wireup.core.auth import get_jwt_algorithm, get_jwt_secret
+        secret = get_jwt_secret(allow_ephemeral_dev=allow_ephemeral_dev, required=False)
+        if not secret:
+            return None
+        payload = _jwt.decode(token, secret, algorithms=[get_jwt_algorithm()])
+        subject = payload.get('sub')
+        return str(subject) if isinstance(subject, str) and subject else None
+    except Exception:
+        return None
+
+
 class SecurityMiddleware:
     """Pure ASGI guards with a per-process, fail-fast expensive-request budget."""
 
@@ -163,17 +191,8 @@ class SecurityMiddleware:
                 except UnicodeDecodeError:
                     return None
         if not candidate:
-            return None
-        try:
-            from backend.wireup.core.auth import get_jwt_algorithm, get_jwt_secret
-            secret = get_jwt_secret(allow_ephemeral_dev=not self.production, required=False)
-            if not secret:
-                return None
-            payload = _jwt.decode(candidate, secret, algorithms=[get_jwt_algorithm()])
-            subject = payload.get('sub')
-            return str(subject) if isinstance(subject, str) and subject else None
-        except Exception:
-            return None
+            candidate = _cookie_value(headers, SESSION_COOKIE)
+        return _jwt_subject(candidate, allow_ephemeral_dev=not self.production)
 
     def _headers(self, headers, no_store):
         replacements = {
@@ -226,7 +245,10 @@ class SecurityMiddleware:
                           and RUNTIME_SOCKET_PATH.fullmatch(path) is not None)
         safe_health = (scope['type'] == 'http' and path == '/api/health'
                        and scope.get('method') in ('GET', 'HEAD') and self.production and self.public_health)
-        safe_auth = path == '/api/auth/login' and scope.get('method') == 'POST'
+        safe_auth = (
+            path in ('/api/auth/login', '/api/auth/request-access', '/api/auth/logout')
+            and scope.get('method') == 'POST'
+        )
         # The Bedrock debug page is a static, data-free HTML shell (its JS calls
         # the authenticated JSON endpoint with the operator's JWT). It must be
         # reachable by plain browser navigation, which carries no Authorization
@@ -263,6 +285,12 @@ class SecurityMiddleware:
                                 authenticated = True
                         except Exception:
                             authenticated = False
+            if not authenticated:
+                # Browser sessions arrive as an HttpOnly cookie; the user never
+                # sees or handles a bearer token.
+                authenticated = _jwt_subject(
+                    _cookie_value(headers, SESSION_COOKIE), allow_ephemeral_dev=not self.production
+                ) is not None
             if not authenticated:
                 await self._response(scope, send, 401, 'Bearer authentication required.',
                                      ((b'www-authenticate', b'Bearer'),))
