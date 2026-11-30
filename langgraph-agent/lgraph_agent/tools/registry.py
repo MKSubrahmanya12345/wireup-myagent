@@ -53,6 +53,7 @@ class ToolRegistry:
 
         async def invoke(**kwargs: Any) -> str:
             await self.ctx.event("tool_start", name=name, args=truncate(json.dumps(kwargs, default=str), 2000))
+            await asyncio.sleep(0)  # Yield to let the event flush to the SSE stream
             try:
                 result = await tool.ainvoke(kwargs)
                 text = getattr(result, "content", result) if hasattr(result, "content") else result
@@ -68,6 +69,7 @@ class ToolRegistry:
                 self.ctx.failures.pop(name, None)
             await self.ctx.event("tool_end", name=name, ok=not text.startswith("ETOOL"),
                                  result=truncate(text, 4000))
+            await asyncio.sleep(0)  # Yield to let the event flush to the SSE stream
             return text
 
         return StructuredTool.from_function(
