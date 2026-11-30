@@ -73,6 +73,9 @@ let backendExitCode = null
 let backendStartError = null
 let backendLog = []
 let lastBackendHealth = null
+let agentProcess = null
+let agentExited = false
+const AGENT_PORT = 4097
 
 const BACKEND_START_ATTEMPTS = 90
 const BACKEND_START_DELAY_MS = 1000
@@ -295,6 +298,63 @@ function startBackend() {
   })
   child.unref()
   backendProcess = child
+  return child
+}
+
+function startAgent() {
+  if (agentProcess && !agentProcess.killed && agentProcess.exitCode === null) {
+    return agentProcess
+  }
+  agentExited = false
+  const agentDir = path.join(ROOT, 'langgraph-agent')
+  const logLine = (line) => console.log(`[wireup-agent] ${line}`)
+  
+  // Check if agent requirements are installed
+  const agentVenv = path.join(agentDir, '.venv')
+  const agentPython = pythonInVenv(agentVenv)
+  if (!fs.existsSync(agentPython)) {
+    logLine(`skipping agent: venv not found at ${agentVenv}`)
+    return null
+  }
+
+  logLine(`starting local LangGraph agent (port ${AGENT_PORT})`)
+  
+  const child = spawn(agentPython, ['-m', 'lgraph_agent'], {
+    cwd: agentDir,
+    env: {
+      ...process.env,
+      PORT: String(AGENT_PORT),
+      HOST: '127.0.0.1',
+      // Connect to local backend, verify users against hosted
+      WIREUP_MCP_URL: `http://127.0.0.1:${BACKEND_PORT}/api/mcp/http`,
+      REMOTE_AUTH_URL: 'https://wireup-agent.onrender.com',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+
+  const captureAgent = (stream, isErr) => {
+    stream.setEncoding('utf8')
+    stream.on('data', (chunk) => {
+      const lines = chunk.trim().split(/\r?\n/)
+      for (const line of lines) {
+        if (line.trim()) console.log(`[wireup-agent] ${isErr ? 'err' : 'out'}: ${line}`)
+      }
+    })
+  }
+  captureAgent(child.stdout, false)
+  captureAgent(child.stderr, true)
+
+  child.on('error', (error) => {
+    agentExited = true
+    logLine(`failed to start: ${error?.message || error}`)
+  })
+  child.on('exit', (code) => {
+    agentExited = true
+    logLine(`exited with code ${code}`)
+  })
+  child.unref()
+  agentProcess = child
   return child
 }
 
@@ -756,6 +816,7 @@ async function ensureBackend(timeoutMs) {
   if (health.up) return health
   console.warn(`[wireup-mcp] backend at ${HOST}:${BACKEND_PORT} is down (${health.detail}); starting it…`)
   startBackend()
+  startAgent()
   health = await waitForBackend(timeoutMs)
   return health
 }
@@ -928,6 +989,13 @@ app.on('before-quit', () => {
   if (backendProcess && !backendProcess.killed) {
     try {
       backendProcess.kill()
+    } catch {
+      // Already exited.
+    }
+  }
+  if (agentProcess && !agentProcess.killed) {
+    try {
+      agentProcess.kill()
     } catch {
       // Already exited.
     }
