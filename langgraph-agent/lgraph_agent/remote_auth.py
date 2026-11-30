@@ -151,6 +151,7 @@ async def remote_login(email: str, password: str, remote_url: str) -> RemoteLogi
                     user=user,
                     upstream_token=cookie_value,
                     upstream_cookie=cookie_name,
+                    status=200,
                 )
     except Exception as exc:
         return RemoteLogin(error=f"Could not reach the hosted service: {type(exc).__name__}", status=503)
