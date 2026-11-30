@@ -118,6 +118,10 @@ Actions tab. Two GitHub Releases are published:
   and OpenCode CLI.
 - **Linux** (`release-linux.yml`): `wireup-linux-mint-installer.tar.gz` —
   extract it and run `./install.sh`. Same bundled payload for Linux.
+- **Linux double-click** (`release-linux.yml`):
+  `wireup-installer_1.0.0_amd64.deb` — download it, double-click it, and the
+  graphical installer opens in the background. No terminal is shown; the
+  package manager asks for your password.
 
 Both workflows build from this repo only (the backend is in-repo under
 `backend/`); no separate backend checkout is needed. Installed launchers point

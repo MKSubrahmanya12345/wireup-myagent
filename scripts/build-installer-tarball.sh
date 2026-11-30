@@ -161,6 +161,11 @@ serial access are missing, the installer asks for administrator permission and
 tells you when a logout/login is needed.
 EOF
 
+if [[ "${WIREUP_STAGE_ONLY:-0}" == '1' ]]; then
+  log "Installer stage ready at $WORK"
+  exit 0
+fi
+
 log 'Creating the tar.gz'
 mkdir -p "$OUT"
 rm -f "$ARCHIVE"
@@ -169,7 +174,7 @@ tar -czf "$ARCHIVE" -C "$WORK" README.txt install.sh installer-app payload
 log 'Wrapping the archive in a single executable installer'
 bash "$ROOT/scripts/build-self-extracting-installer.sh" "$ARCHIVE" "$OUT/WireUp-Installer"
 
-if [[ "${WIREUP_KEEP_STAGE:-0}" == '1' ]]; then
+if [[ "${WIREUP_KEEP_STAGE:-0}" == '1' || "${WIREUP_STAGE_ONLY:-0}" == '1' ]]; then
   log "Stage kept at $WORK"
 else
   rm -rf "$WORK"
