@@ -47,6 +47,13 @@ const DIST_DIR = process.env.WIREUP_DIST_DIR
 // --installer. That hosts the installer renderer instead of the main app, so
 // the UI is identical to Windows without shipping a second Electron binary.
 const INSTALLER_MODE = process.argv.includes('--installer') || process.env.WIREUP_INSTALLER_MODE === '1'
+// The installer GUI and the installed app share this executable. Give them
+// separate Electron profiles so their single-instance locks cannot block each
+// other (and so the installer cannot steal the app's backend ownership).
+if (INSTALLER_MODE) {
+  const profile = app.getPath('userData')
+  app.setPath('userData', path.join(path.dirname(profile), `${path.basename(profile)}-installer`))
+}
 const INSTALLER_DIR = process.env.WIREUP_INSTALLER_DIR
   ? path.resolve(process.env.WIREUP_INSTALLER_DIR)
   : path.join(ROOT, 'installer')
@@ -856,17 +863,41 @@ ipcMain.handle('desktop:open-external', async (event, url) => {
   return { ok: true }
 })
 
-app.whenReady().then(async () => {
-  if (INSTALLER_MODE) {
-    const ui = installerUiModule()
-    ui.register()
-    ui.createWindow(INSTALLER_DIR)
-    return
-  }
-  await createWindow()
-}).catch((error) => {
-  console.error('[wireup-mcp] startup failed:', error)
-})
+// One normal app instance owns the local backend. Without this, a second
+// launch can reuse the first instance's backend, then the first instance quits
+// and kills it — leaving the second window with ECONNREFUSED on port 8000.
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+
+if (!hasSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (INSTALLER_MODE) {
+      installerUiModule().createWindow(INSTALLER_DIR)
+      return
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+      return
+    }
+    createWindow().catch((error) => {
+      console.error('[wireup-mcp] could not restore window:', error)
+    })
+  })
+
+  app.whenReady().then(async () => {
+    if (INSTALLER_MODE) {
+      const ui = installerUiModule()
+      ui.register()
+      ui.createWindow(INSTALLER_DIR)
+      return
+    }
+    await createWindow()
+  }).catch((error) => {
+    console.error('[wireup-mcp] startup failed:', error)
+  })
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
