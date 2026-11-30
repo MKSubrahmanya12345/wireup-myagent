@@ -1,7 +1,11 @@
+.git
+.github
 .env
 .env.*
+!.env.example
 data/
+**/data/
+**/tests/
 **/__pycache__
 *.pyc
-tests/
 .pytest_cache/

@@ -97,13 +97,15 @@ For a hosted backend, export `WIREUP_MCP_TOKEN` and add this header to the serve
 "headers": { "Authorization": "Bearer {env:WIREUP_MCP_TOKEN}" }
 ```
 
-## Hosted backend + LangGraph agent
+## Hosted backend + LangGraph agent (one service)
 
-`render.yaml` deploys the FastAPI backend, the LangGraph agent and a 14-minute
-keepalive cron job to Render. Sign in with your email and password at `/login`;
-the session is an HttpOnly cookie, and there are no user-facing bearer tokens.
-The administrator creates accounts in the backend admin area and in the agent's
-`/admin`. See `RENDER_DEPLOYMENT.md` and `langgraph-agent/README.md`.
+`render.yaml` deploys one Docker service containing the WireUp backend (MCP
+tools) and the LangGraph agent. The backend listens on loopback inside the
+container; Render publishes only the agent port at
+`https://wireup-agent.onrender.com`. Sign in at `/login`; the session is an
+HttpOnly cookie, and there are no user-facing bearer tokens. The administrator
+creates accounts in the agent's `/admin`. See `RENDER_DEPLOYMENT.md` and
+`langgraph-agent/README.md`.
 
 ## Releases
 

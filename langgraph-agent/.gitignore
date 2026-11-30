@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/
+backend/data/
+backend/tests/
+backend/**/__pycache__/

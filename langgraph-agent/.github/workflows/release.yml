@@ -35,6 +35,23 @@ jobs:
       - name: Verify the Render image builds
         run: docker build -t wireup-agent-release .
 
+      - name: Smoke test the all-in-one image
+        run: |
+          docker run -d --rm --name wireup-agent-smoke -p 4097:4097 \
+            -e AGENT_ADMIN_EMAIL=ci@example.com \
+            -e AGENT_ADMIN_PASSWORD=ci-test-password \
+            wireup-agent-release
+          trap 'docker rm -f wireup-agent-smoke >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4097/health > /tmp/wireup-health.json; then
+              python -c 'import json; d=json.load(open("/tmp/wireup-health.json")); assert d["auth"] == "email_password"; assert d["mcp"]["connected"] is True'
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs wireup-agent-smoke
+          exit 1
+
       - name: Package source
         run: git archive --format=tar.gz --output=wireup-agent-source.tar.gz HEAD
 

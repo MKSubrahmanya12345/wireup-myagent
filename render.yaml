@@ -1,57 +1,11 @@
-# Render Blueprint for the hosted WireUp backend + LangGraph agent.
-# Create a Blueprint from this file, then fill the `sync: false` values in the
-# Render dashboard. See RENDER_DEPLOYMENT.md for the exact setup steps.
-
+# Single Render Blueprint: WireUp backend + LangGraph agent in one container.
+# The backend stays on 127.0.0.1:8000 inside the container; only the agent port
+# is published, so tools work without a second service or a public tunnel.
 services:
   - type: web
-    name: wireup-backend
+    name: wireup-agent
     runtime: docker
     region: oregon
-    plan: free
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: .
-    healthCheckPath: /api/health
-    envVars:
-      - key: WIREUP_DEPLOYMENT
-        value: production
-      - key: WIREUP_PUBLIC_HEALTH
-        value: true
-      - key: DATABASE_URL
-        sync: false
-      - key: JWT_SECRET_KEY
-        generateValue: true
-      - key: WIREUP_ACCESS_TOKEN
-        sync: false
-      - key: WIREUP_ALLOWED_ORIGINS
-        sync: false
-      # Cross-site frontend needs None + Secure for the HttpOnly session cookie.
-      - key: WIREUP_COOKIE_SAMESITE
-        value: none
-      - key: WIREUP_COOKIE_SECURE
-        value: true
-      - key: WIREUP_MCP_TOKEN
-        sync: false
-      - key: OPENCODE_BASE_URL
-        sync: false
-      - key: OPENCODE_SERVER_PASSWORD
-        sync: false
-      - key: RELAY_URL
-        sync: false
-      - key: RELAY_TOKEN
-        sync: false
-      - key: AWS_REGION
-        value: us-east-1
-      - key: AWS_ACCESS_KEY_ID
-        sync: false
-      - key: AWS_SECRET_ACCESS_KEY
-        sync: false
-
-  - type: web
-    name: wireup-langgraph-agent
-    runtime: docker
-    region: oregon
-    # A persistent disk requires a paid plan; it keeps email/password accounts
-    # across deploys instead of resetting them every time the agent restarts.
     plan: 0.5c-512mb
     dockerfilePath: ./langgraph-agent/Dockerfile
     dockerContext: ./langgraph-agent
@@ -64,6 +18,7 @@ services:
       - key: HOST
         value: 0.0.0.0
       # Render injects PORT automatically; do not override it here.
+
       - key: PROVIDER
         value: bedrock
       - key: AWS_REGION
@@ -74,21 +29,41 @@ services:
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
-      - key: WIREUP_MCP_URL
-        sync: false
-      - key: WIREUP_MCP_TOKEN
-        sync: false
+
       - key: AGENT_ADMIN_EMAIL
         sync: false
       - key: AGENT_ADMIN_PASSWORD
         sync: false
       - key: AGENT_ADMIN_SECRET
         generateValue: true
-      - key: AGENT_ACCOUNTS_FILE
-        value: /app/data/accounts.json
       - key: AGENT_SESSION_HOURS
         value: 12
-      # Set this to the exact frontend origin, e.g. https://wireup-myagent.onrender.com
+
+      - key: WIREUP_DEPLOYMENT
+        value: production
+      - key: WIREUP_PUBLIC_HEALTH
+        value: true
+      - key: WIREUP_MCP_URL
+        value: http://127.0.0.1:8000/api/mcp/http
+      - key: WIREUP_SHARED_SECRET
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:////app/data/wireup.db
+      - key: WIREUP_DATA_DIR
+        value: /app/data
+      - key: WIREUP_PROJECTS_DIR
+        value: /app/data/wireup-projects
+      - key: BACKEND_PORT
+        value: 8000
+      - key: WIREUP_ALLOWED_ORIGINS
+        sync: false
+      - key: WIREUP_COOKIE_SAMESITE
+        value: none
+      - key: WIREUP_COOKIE_SECURE
+        value: true
+
       - key: AGENT_ALLOWED_ORIGINS
         sync: false
       - key: AGENT_COOKIE_SAMESITE
@@ -97,15 +72,3 @@ services:
         value: true
       - key: WORKSPACE
         value: /workspace
-
-  - type: cron
-    name: wireup-keepalive
-    runtime: python
-    region: oregon
-    schedule: '*/14 * * * *'
-    buildCommand: 'true'
-    startCommand: python scripts/keepalive.py
-    envVars:
-      # Point at the agent's /health (or the backend's /api/health).
-      - key: SELF_PING_URL
-        sync: false

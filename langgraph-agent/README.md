@@ -5,7 +5,9 @@ session model and workflow**, auto-connects to the running **WireUp MCP** server
 and exposes both its own minimal chat UI and an **OpenAI-compatible API**.
 AWS Bedrock (Converse or Mantle) is a first-class provider.
 
-It does **not** start, stop, or modify the WireUp backend.
+For local development it expects an already-running backend. The packaged Docker
+image starts a bundled backend and agent together in one container so hosted
+deployments get all `wireup_*` tools without a second service or tunnel.
 
 ## Tool surface (86 tools against a live backend)
 
@@ -37,31 +39,36 @@ See `.env.example` for every knob.
 
 ## Host just this folder on Render
 
-This folder is self-contained. Push its contents as the repo root and create a
-Blueprint from `render.yaml` inside it:
+This folder is self-contained: `backend/` is a runtime copy of the WireUp
+backend and `start-all.sh` starts both processes. Push its contents as the repo
+root and create a Blueprint from `render.yaml` inside it:
 
 ```bash
-docker build . -t wireup-langgraph-agent   # from langgraph-agent/
+docker build . -t wireup-all-in-one
 docker run --rm -p 4097:4097 \
-  -e PROVIDER=bedrock -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
+  -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
   -e AGENT_ADMIN_EMAIL=admin@example.com -e AGENT_ADMIN_PASSWORD=... \
-  wireup-langgraph-agent
+  wireup-all-in-one
 ```
 
-On Render the Blueprint creates the agent web service (with a 1 GB disk at
-`/app/data` for password hashes) and a 14-minute keepalive cron using
-`keepalive.py`. Fill `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+Render publishes only `PORT` (the agent). The backend listens on
+`127.0.0.1:8000` inside the same container, and `start-all.sh` gives both
+processes the same generated `WIREUP_ACCESS_TOKEN`/`WIREUP_MCP_TOKEN`, so
+`/health` should report `mcp.connected: true`.
+
+The Blueprint creates **one** web service with a 1 GB disk mounted at
+`/app/data`. That disk stores agent password hashes, backend SQLite data, and
+generated secrets. Fill `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 `AGENT_ADMIN_EMAIL`, `AGENT_ADMIN_PASSWORD`, `AGENT_ALLOWED_ORIGINS`, and
-`SELF_PING_URL` in the dashboard. `WIREUP_MCP_URL` is optional; without it the
-agent still boots and serves `/health`, but the `wireup_*` tools are
-unavailable. Full steps are in `../RENDER_DEPLOYMENT.md`.
+`WIREUP_ALLOWED_ORIGINS` in the dashboard. Leave `WIREUP_MCP_URL` and
+`WIREUP_MCP_TOKEN` empty — `start-all.sh` sets them.
 
 Pushing `main` to `https://github.com/MKSubrahmanya12345/wireup-agent.git`
 triggers Render's automatic deploy. Packaged WireUp launchers connect to the
 hosted agent (`https://wireup-agent.onrender.com` by default), open `/login`
 when the cookie session is missing, and only let accounts created in `/admin`
-use chat or tools. `AGENT_COOKIE_SAMESITE` defaults to `none` when an https
-frontend origin is configured, so cross-site launcher cookies work.
+use chat or tools. `AGENT_COOKIE_SAMESITE=none` and `AGENT_COOKIE_SECURE=true`
+are set by the Blueprint so cross-site launcher cookies work.
 
 ## Endpoints
 

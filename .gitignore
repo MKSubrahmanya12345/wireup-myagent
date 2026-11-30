@@ -40,6 +40,9 @@ venv/
 backend/data/
 backend/builds/
 backend/.wireup-workspace/
+# Runtime copy bundled into the all-in-one agent image (tests/data excluded).
+langgraph-agent/backend/data/
+langgraph-agent/backend/tests/
 *.db
 *.sqlite
 *.sqlite3
