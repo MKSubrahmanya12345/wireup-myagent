@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Ping the hosted agent so a free/idle web service stays awake.
 
-Render Cron Jobs can run this every 14 minutes. Any HTTP response (even 401)
-means the service woke up; only connection errors and 5xx responses fail.
+The Render Blueprint runs this every 14 minutes as the `wireup-keepalive` cron
+job. Any HTTP response (even 401) means the service woke up; only connection
+errors and 5xx responses fail.
 """
 
 from __future__ import annotations
@@ -13,10 +14,15 @@ import urllib.error
 import urllib.request
 
 TIMEOUT_SECONDS = 25
+DEFAULT_HEALTH_URL = "https://wireup-agent.onrender.com/health"
 
 
 def configured_urls() -> list[str]:
-    raw = os.getenv("SELF_PING_URLS") or os.getenv("SELF_PING_URL") or ""
+    raw = (
+        os.getenv("SELF_PING_URLS")
+        or os.getenv("SELF_PING_URL")
+        or DEFAULT_HEALTH_URL
+    )
     return [item.strip() for item in raw.replace("\n", ",").split(",") if item.strip()]
 
 

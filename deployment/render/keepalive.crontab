@@ -1,4 +1,6 @@
-# Install with: crontab deployment/render/keepalive.crontab
+# The Render Blueprint now creates the `wireup-keepalive` cron job automatically.
+# This file is only a manual fallback on a machine outside Render:
+# install with: crontab deployment/render/keepalive.crontab
 # Set SELF_PING_URL to the hosted health URL (comma-separated for multiple URLs).
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin

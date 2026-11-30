@@ -101,7 +101,8 @@ in at `/login`, then open `/admin` to create accounts for everyone else. Every
 chat/model endpoint requires an HttpOnly signed-cookie session; there are no
 user-facing bearer tokens. `/login`, `/health` and `/api/info` stay public.
 Sessions are bound to the account that created them. See
-`../RENDER_DEPLOYMENT.md` for the hosted setup and the 14-minute keepalive.
+`../RENDER_DEPLOYMENT.md` for the hosted setup and the Blueprint-managed
+14-minute `wireup-keepalive` cron job.
 
 Example:
 

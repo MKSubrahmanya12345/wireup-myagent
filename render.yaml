@@ -72,3 +72,17 @@ services:
         value: true
       - key: WORKSPACE
         value: /workspace
+
+  # Keep the single free web service warm. Render runs this on its own schedule;
+  # no external crontab is needed.
+  - type: cron
+    name: wireup-keepalive
+    runtime: python
+    region: oregon
+    plan: 0.5c-512mb
+    schedule: '*/14 * * * *'
+    buildCommand: 'true'
+    startCommand: python langgraph-agent/keepalive.py
+    envVars:
+      - key: SELF_PING_URL
+        value: https://wireup-agent.onrender.com/health
