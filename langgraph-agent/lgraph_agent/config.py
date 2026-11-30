@@ -110,6 +110,7 @@ class Settings:
 
     mcp_url: str = ""
     mcp_token: str = ""
+    remote_auth_url: str = ""
 
     workspace: Path = field(default_factory=Path.cwd)
     max_steps: int = 40
@@ -187,6 +188,7 @@ class Settings:
             aws_session_token=_env("AWS_SESSION_TOKEN"),
             mcp_url=_env("WIREUP_MCP_URL") or f"http://127.0.0.1:{backend_port}/api/mcp/http",
             mcp_token=_env("WIREUP_MCP_TOKEN", "WIREUP_ACCESS_TOKEN"),
+            remote_auth_url=_env("REMOTE_AUTH_URL").rstrip("/"),
             workspace=workspace,
             max_steps=_int_env("MAX_STEPS", 40),
             recursion_limit=_int_env("RECURSION_LIMIT", 160),

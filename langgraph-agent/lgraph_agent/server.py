@@ -25,6 +25,7 @@ from .admin import (
     issue_session,
     validate_password,
 )
+from .remote_auth import build_remote_auth
 from .admin_ui import ADMIN_PAGE
 from .config import Settings, normalize_email
 from .login_ui import LOGIN_PAGE
@@ -39,20 +40,27 @@ from .ui import PAGE
 class AgentApp:
     def __init__(self) -> None:
         self.settings = Settings.from_env()
-        self.accounts = Accounts(self.settings.accounts_path)
-        admin_password = self.settings.admin_password
-        if not admin_password:
-            # Fail closed, but make the one-time initial password discoverable.
-            import secrets
+        
+        # Use remote auth if configured, otherwise local accounts
+        if self.settings.remote_auth_url:
+            self.accounts = None
+            self.require_user, self.require_admin = build_remote_auth(self.settings.remote_auth_url)
+        else:
+            self.accounts = Accounts(self.settings.accounts_path)
+            admin_password = self.settings.admin_password
+            if not admin_password:
+                # Fail closed, but make the one-time initial password discoverable.
+                import secrets
 
-            admin_password = secrets.token_urlsafe(18)
-            print(
-                "AGENT_ADMIN_PASSWORD was not set. Generated initial password for "
-                f"{self.settings.admin_email}: {admin_password}",
-                flush=True,
-            )
-        self.accounts.bootstrap(self.settings.admin_email, admin_password)
-        self.require_user, self.require_admin = build_auth(self.settings, self.accounts)
+                admin_password = secrets.token_urlsafe(18)
+                print(
+                    "AGENT_ADMIN_PASSWORD was not set. Generated initial password for "
+                    f"{self.settings.admin_email}: {admin_password}",
+                    flush=True,
+                )
+            self.accounts.bootstrap(self.settings.admin_email, admin_password)
+            self.require_user, self.require_admin = build_auth(self.settings, self.accounts)
+        
         self.session_owners: dict[str, str] = {}
         self.ctx = ToolContext(settings=self.settings, permissions=PermissionPolicy())
         self.mcp = MCPManager(self.settings, self.ctx)
