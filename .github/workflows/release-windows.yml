@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 env:
-  # Installed launchers connect to the hosted agent and use its cookie login.
-  VITE_AGENT_BASE_URL: 'https://wireup-agent.onrender.com'
+  # Installed launchers use the local agent on 127.0.0.1:4097.
+  VITE_AGENT_BASE_URL: ''
 
 jobs:
   build:
@@ -20,6 +20,19 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+
+      # Optional: baked-in model credentials for the local agent. Set the
+      # AGENT_ENV_FILE repository secret to the contents of langgraph-agent/.env
+      # (PROVIDER plus AWS/OpenAI keys) so downloaded installers can reach a
+      # model without any extra setup.
+      - name: Stage agent environment
+        shell: bash
+        env:
+          AGENT_ENV_FILE: ${{ secrets.AGENT_ENV_FILE }}
+        run: |
+          if [ -n "${AGENT_ENV_FILE:-}" ]; then
+            printf '%s\n' "$AGENT_ENV_FILE" > langgraph-agent/.env
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

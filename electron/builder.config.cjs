@@ -45,6 +45,13 @@ module.exports = {
       to: 'app/backend',
       filter: ['**/*', '!tests/**', '!data/**', '!**/__pycache__/**'],
     },
+    // The local LangGraph agent runs beside the backend. Ship its source so
+    // the packaged app starts it without a checkout or a second install.
+    {
+      from: 'langgraph-agent',
+      to: 'app/langgraph-agent',
+      filter: ['lgraph_agent/**/*', 'requirements.txt', '!**/__pycache__/**', '!data/**', '!.env'],
+    },
   ],
   asar: true,
   npmRebuild: false,

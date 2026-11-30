@@ -554,6 +554,14 @@ async function installPythonEnvironment(installDir, layout, send, venvDir) {
     path.join(installDir, 'python', 'backend', 'requirements.txt'),
   ])
   if (!requirements) throw new Error('Backend requirements.txt is missing from the payload.')
+  const agentRequirements = firstExisting([
+    path.join(stagedPython, 'langgraph-agent', 'requirements.txt'),
+    path.join(installDir, 'python', 'langgraph-agent', 'requirements.txt'),
+  ])
+  // The local agent shares the backend interpreter, so both requirement files
+  // are installed in the same pass.
+  const requirementArgs = ['-r', requirements]
+  if (agentRequirements) requirementArgs.push('-r', agentRequirements)
   const wheels = firstExisting([layout.wheels, path.join(installDir, 'wheels')])
 
   if (IS_WINDOWS) {
@@ -565,7 +573,7 @@ async function installPythonEnvironment(installDir, layout, send, venvDir) {
     if (wheels) {
       try {
         await runCommand(python, [
-          '-m', 'pip', 'install', '--no-index', '--find-links', wheels, '-r', requirements,
+          '-m', 'pip', 'install', '--no-index', '--find-links', wheels, ...requirementArgs,
         ], {}, send, 'Install Python packages from bundle')
         return
       } catch (offlineError) {
@@ -576,7 +584,7 @@ async function installPythonEnvironment(installDir, layout, send, venvDir) {
         })
       }
     }
-    await runCommand(python, ['-m', 'pip', 'install', '-r', requirements], {}, send, 'Install Python packages online')
+    await runCommand(python, ['-m', 'pip', 'install', ...requirementArgs], {}, send, 'Install Python packages online')
     return
   }
 
@@ -612,7 +620,7 @@ async function installPythonEnvironment(installDir, layout, send, venvDir) {
   if (wheels) {
     try {
       await runCommand(pip, [
-        'install', '--no-index', '--find-links', wheels, '-r', requirements,
+        'install', '--no-index', '--find-links', wheels, ...requirementArgs,
       ], {}, send, 'Install Python packages from bundle')
     } catch (offlineError) {
       emit(send, 'log', {
@@ -620,10 +628,10 @@ async function installPythonEnvironment(installDir, layout, send, venvDir) {
         line: `${offlineError.message}; retrying from PyPI.`,
         step: 'Python packages',
       })
-      await runCommand(pip, ['install', '-r', requirements], {}, send, 'Install Python packages online')
+      await runCommand(pip, ['install', ...requirementArgs], {}, send, 'Install Python packages online')
     }
   } else {
-    await runCommand(pip, ['install', '-r', requirements], {}, send, 'Install Python packages online')
+    await runCommand(pip, ['install', ...requirementArgs], {}, send, 'Install Python packages online')
   }
   if (!exists(path.join(venvDir, 'bin', 'python'))) {
     throw new Error('Python venv was not created correctly.')
@@ -728,6 +736,20 @@ function runtimeEnv(options, installDir) {
   const databaseUrl = IS_WINDOWS
     ? `sqlite+aiosqlite:///${database.replace(/\\/g, '/')}`
     : `sqlite+aiosqlite:////${database.replace(/^\/+/, '')}`
+  // Pass model credentials/config from the machine running the installer (or
+  // from the release build environment) through to the local agent.
+  const modelKeys = [
+    'PROVIDER', 'OPENAI_MODEL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL',
+    'AWS_REGION', 'AWS_DEFAULT_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY',
+    'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'BEDROCK_DEFAULT_MODEL',
+    'BEDROCK_REGION', 'BEDROCK_TRANSPORT', 'BEDROCK_ENDPOINT_URL',
+    'RELAY_URL', 'RELAY_TOKEN',
+  ]
+  const modelEnv = {}
+  for (const key of modelKeys) {
+    const value = (process.env[key] || '').trim()
+    if (value) modelEnv[key] = value
+  }
   return {
     WIREUP_PROJECTS_DIR: projectsDir,
     WIREUP_DATA_DIR: dataDir,
@@ -740,6 +762,9 @@ function runtimeEnv(options, installDir) {
     WIREUP_FRONTEND_DIST: path.join(installDir, 'app', 'resources', 'app', 'frontend', 'dist'),
     BACKEND_PORT: String(options.backendPort || BACKEND_PORT),
     PYTHONPATH: path.join(installDir, 'python'),
+    REMOTE_AUTH_URL: 'https://wireup-agent.onrender.com',
+    AGENT_SESSION_HOURS: '168',
+    ...modelEnv,
   }
 }
 

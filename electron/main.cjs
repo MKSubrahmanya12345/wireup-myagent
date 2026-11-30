@@ -26,15 +26,21 @@ const path = require('path')
 const { createLocalBridges } = require('./local-bridges.cjs')
 
 const HOST = '127.0.0.1'
-// The packaged app signs in to the hosted agent through its own cookie session.
-// Keep that window inside Electron (rather than shell.openExternal) so the
-// HttpOnly cookie lands in the same session the renderer uses for API calls.
+// The local agent runs beside the installed app on 127.0.0.1:4097. Keep its
+// sign-in in an in-app window (rather than the system browser) so the HttpOnly
+// cookie lands in the same Electron session the renderer uses for API calls.
+// An explicit AGENT_BASE_URL still overrides this for a hosted build.
 const AGENT_ORIGIN = (() => {
-  try {
-    return new URL(process.env.VITE_AGENT_BASE_URL || process.env.AGENT_BASE_URL || 'https://wireup-agent.onrender.com').origin
-  } catch {
-    return 'https://wireup-agent.onrender.com'
+  const configured = (process.env.AGENT_BASE_URL || process.env.VITE_AGENT_BASE_URL || '').trim()
+  if (configured) {
+    try {
+      return new URL(configured).origin
+    } catch { /* fall through */ }
   }
+  if (app.isPackaged || process.env.WIREUP_PROD === '1') {
+    return 'http://127.0.0.1:4097'
+  }
+  return 'https://wireup-agent.onrender.com'
 })()
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.join(__dirname, '..')
 const IS_PROD = app.isPackaged || process.env.WIREUP_PROD === '1'
@@ -172,6 +178,21 @@ function bootstrapBackendEnv(layout, log) {
     log(`could not install backend requirements: ${result.stderr?.trim() || result.error?.message || result.status}`)
     return false
   }
+  // The local agent shares this interpreter. Install its requirements too so a
+  // bare dist does not start an agent that cannot import langgraph.
+  const agentReqs = [
+    path.join(layout.cwd || '', 'langgraph-agent', 'requirements.txt'),
+    path.join(ROOT, 'langgraph-agent', 'requirements.txt'),
+  ].find((file) => fs.existsSync(file))
+  if (agentReqs) {
+    const agentArgs = useWheels
+      ? ['-m', 'pip', 'install', '--no-index', '--find-links', layout.wheels, '-r', agentReqs]
+      : ['-m', 'pip', 'install', '-r', agentReqs]
+    result = spawnSync(layout.python, agentArgs, { windowsHide: true, encoding: 'utf8', timeout: 300000 })
+    if (result.error || result.status !== 0) {
+      log(`could not install agent requirements: ${result.stderr?.trim() || result.error?.message || result.status}`)
+    }
+  }
   return fs.existsSync(layout.python)
 }
 
@@ -301,33 +322,81 @@ function startBackend() {
   return child
 }
 
+// Where the local agent source lives. The installer stages it beside the
+// backend under <install>/python/langgraph-agent; a bare electron-builder
+// dist ships it inside resources/app.
+function agentSourceDir() {
+  const candidates = []
+  if (process.env.WIREUP_INSTALL_DIR) {
+    candidates.push(path.join(path.resolve(process.env.WIREUP_INSTALL_DIR), 'python', 'langgraph-agent'))
+  }
+  candidates.push(path.join(ROOT, 'langgraph-agent'))
+  candidates.push(path.join(path.dirname(ROOT), 'python', 'langgraph-agent'))
+  return candidates.find((dir) => fs.existsSync(path.join(dir, 'lgraph_agent', '__init__.py'))) || null
+}
+
+// A stable signing secret keeps local sessions valid across app restarts. The
+// agent's default secret is random per process, which would log everyone out
+// every launch.
+function agentSecret() {
+  if (process.env.AGENT_ADMIN_SECRET) return process.env.AGENT_ADMIN_SECRET
+  const dataDir = process.env.WIREUP_DATA_DIR
+    ? path.resolve(process.env.WIREUP_DATA_DIR)
+    : app.getPath('userData')
+  const file = path.join(dataDir, 'agent-secret.txt')
+  try {
+    const existing = fs.readFileSync(file, 'utf8').trim()
+    if (existing.length >= 32) return existing
+  } catch { /* create below */ }
+  const value = require('crypto').randomBytes(32).toString('hex')
+  try {
+    fs.mkdirSync(dataDir, { recursive: true })
+    fs.writeFileSync(file, value + '\n', { mode: 0o600 })
+  } catch (error) {
+    console.warn(`[wireup-agent] could not persist the session secret: ${error?.message || error}`)
+  }
+  return value
+}
+
 function startAgent() {
   if (agentProcess && !agentProcess.killed && agentProcess.exitCode === null) {
     return agentProcess
   }
   agentExited = false
-  const agentDir = path.join(ROOT, 'langgraph-agent')
   const logLine = (line) => console.log(`[wireup-agent] ${line}`)
-  
-  // Check if agent requirements are installed
-  const agentVenv = path.join(agentDir, '.venv')
-  const agentPython = pythonInVenv(agentVenv)
-  if (!fs.existsSync(agentPython)) {
-    logLine(`skipping agent: venv not found at ${agentVenv}`)
+  const source = agentSourceDir()
+  if (!source) {
+    logLine('skipping agent: langgraph-agent source was not found in this install')
     return null
   }
 
-  logLine(`starting local LangGraph agent (port ${AGENT_PORT})`)
-  
+  // Use the same interpreter the backend uses. The installer adds the agent
+  // requirements to that environment, so there is no second venv to manage.
+  const layout = resolveBackendLayout(logLine)
+  const agentPython = layout && layout.python
+  if (!agentPython || (!fs.existsSync(agentPython) && !looksExecutable(agentPython))) {
+    logLine(`skipping agent: no usable Python interpreter (${agentPython || 'none'})`)
+    return null
+  }
+
+  const remoteAuthUrl = (process.env.REMOTE_AUTH_URL || 'https://wireup-agent.onrender.com').replace(/\/+$/, '')
+  const projectsDir = process.env.WIREUP_PROJECTS_DIR || path.join(app.getPath('userData'), 'projects')
+  logLine(`starting local LangGraph agent on 127.0.0.1:${AGENT_PORT} (python ${agentPython})`)
+
   const child = spawn(agentPython, ['-m', 'lgraph_agent'], {
-    cwd: agentDir,
+    cwd: source,
     env: {
       ...process.env,
       PORT: String(AGENT_PORT),
       HOST: '127.0.0.1',
-      // Connect to local backend, verify users against hosted
+      // Local tools/backend; hosted service is only the account authority.
       WIREUP_MCP_URL: `http://127.0.0.1:${BACKEND_PORT}/api/mcp/http`,
-      REMOTE_AUTH_URL: 'https://wireup-agent.onrender.com',
+      WIREUP_MCP_TOKEN: process.env.WIREUP_MCP_TOKEN || '',
+      REMOTE_AUTH_URL: remoteAuthUrl,
+      AGENT_ADMIN_SECRET: agentSecret(),
+      AGENT_SESSION_HOURS: process.env.AGENT_SESSION_HOURS || '168',
+      WORKSPACE: process.env.WORKSPACE || projectsDir,
+      PYTHONPATH: [source, layout.pythonPath, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -335,10 +404,14 @@ function startAgent() {
 
   const captureAgent = (stream, isErr) => {
     stream.setEncoding('utf8')
+    let buf = ''
     stream.on('data', (chunk) => {
-      const lines = chunk.trim().split(/\r?\n/)
+      buf = (buf + chunk).slice(-16384)
+      const lines = buf.split(/\r?\n/)
+      buf = lines.pop()
       for (const line of lines) {
-        if (line.trim()) console.log(`[wireup-agent] ${isErr ? 'err' : 'out'}: ${line}`)
+        const text = line.trim()
+        if (text) console.log(`[wireup-agent] ${isErr ? 'err' : 'out'}: ${text}`)
       }
     })
   }
@@ -869,6 +942,9 @@ async function createWindow() {
   // Both dev and packaged modes now ensure a backend: dev uses the checkout
   // venv (or system Python), packaged modes use the installer/bundled layout.
   const health = await ensureBackend(IS_PROD ? undefined : 20000)
+  // The agent is independent of how the backend came up: start it even when an
+  // already-running backend made ensureBackend return early.
+  startAgent()
   if (!health.up) {
     // Keep the detailed failure (backend stderr / exit reason) so the error
     // page can show the real cause instead of a bare ECONNREFUSED.

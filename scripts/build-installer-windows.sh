@@ -68,9 +68,9 @@ command -v node >/dev/null 2>&1 || fail 'node is required to build the installer
 command -v npm >/dev/null 2>&1 || fail 'npm is required to build the installer.'
 command -v curl >/dev/null 2>&1 || fail 'curl is required to build the installer.'
 
-# Shipped launchers always point at the hosted agent. Never let a developer's
-# local .env bake in a localhost agent URL or an obsolete access token.
-export VITE_AGENT_BASE_URL="${VITE_AGENT_BASE_URL:-https://wireup-agent.onrender.com}"
+# Desktop builds use the local agent on 127.0.0.1:4097 at runtime. An explicit
+# VITE_AGENT_BASE_URL still overrides that for a hosted-agent build.
+export VITE_AGENT_BASE_URL="${VITE_AGENT_BASE_URL:-}"
 unset VITE_AGENT_TOKEN || true
 command -v "$BUILD_PYTHON" >/dev/null 2>&1 || fail 'python is required to build the installer.'
 [[ -d "$ROOT/frontend" ]] || fail "Missing frontend at $ROOT/frontend"
@@ -111,6 +111,16 @@ cp -a "$BACKEND_SRC/backend/wireup" "$PAYLOAD/python/backend/"
 cp -a "$BACKEND_SRC/backend/catalog" "$PAYLOAD/python/backend/"
 cp -a "$BACKEND_SRC/backend/templates" "$PAYLOAD/python/backend/"
 cp -a "$BACKEND_SRC/backend/migrations" "$PAYLOAD/python/backend/"
+# Local agent source shares the bundled Python environment.
+mkdir -p "$PAYLOAD/python/langgraph-agent"
+cp -a "$ROOT/langgraph-agent/lgraph_agent" "$PAYLOAD/python/langgraph-agent/"
+cp -a "$ROOT/langgraph-agent/requirements.txt" "$PAYLOAD/python/langgraph-agent/"
+# Optional model credentials / relay config. The release workflow creates this
+# file from the AGENT_ENV_FILE secret so downloaded installers can reach a model
+# without the user configuring anything.
+if [[ -f "$ROOT/langgraph-agent/.env" ]]; then
+  cp -a "$ROOT/langgraph-agent/.env" "$PAYLOAD/python/langgraph-agent/.env"
+fi
 # The backend resolves this file from ROOT/frontend/public in the installed
 # layout. Without it the Windows package falls back to a builtin catalog and
 # loses components added after that fallback was defined (same as Linux).
@@ -146,6 +156,7 @@ else
   "$RUNTIME_PYTHON" -m pip download \
     --disable-pip-version-check \
     -r "$PAYLOAD/python/backend/requirements.txt" \
+    -r "$PAYLOAD/python/langgraph-agent/requirements.txt" \
     -d "$PAYLOAD/wheels"
 fi
 

@@ -5,10 +5,27 @@ export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().rep
 export const DESKTOP_CLOUD_API_BASE_URL = import.meta.env.VITE_DESKTOP_BUILD === '1'
   ? (import.meta.env.VITE_DESKTOP_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
   : ''
-// Packaged launchers use the hosted agent by default. Set VITE_AGENT_BASE_URL
-// to http://127.0.0.1:4097 only when developing against a local agent.
-export const AGENT_BASE_URL = (import.meta.env.VITE_AGENT_BASE_URL ?? 'https://wireup-agent.onrender.com')
-  .trim().replace(/\/+$/, '')
+// Agent endpoint. An explicit VITE_AGENT_BASE_URL always wins (useful for a
+// hosted agent or a non-default local port). Otherwise:
+//   - the packaged desktop app (loopback origin) talks to the local agent on
+//     port 4097, which Electron starts beside the local backend;
+//   - a hosted build talks to the agent on its own origin;
+//   - browser dev keeps the hosted default unless configured.
+function resolveAgentBase(): string {
+  const configured = (import.meta.env.VITE_AGENT_BASE_URL ?? '').trim().replace(/\/+$/, '')
+  if (configured) return configured
+  if (typeof window !== 'undefined') {
+    const { hostname, origin } = window.location
+    // Desktop (and browser dev) runs the local agent beside the local backend.
+    if (hostname === '127.0.0.1' || hostname === 'localhost') {
+      return 'http://127.0.0.1:4097'
+    }
+    if (import.meta.env.PROD) return origin
+  }
+  return 'https://wireup-agent.onrender.com'
+}
+
+export const AGENT_BASE_URL = resolveAgentBase()
 
 export const isDesktopCloudEnabled = Boolean(DESKTOP_CLOUD_API_BASE_URL)
 
@@ -18,10 +35,10 @@ export function isLoginRequired(): boolean {
 }
 
 /**
- * Packaged desktop builds authenticate against the hosted agent, not the local
- * loopback backend. The installer launches the SPA from a random loopback port;
- * a production build on 127.0.0.1/localhost is that installed app. Hosted
- * frontend builds use `isLoginRequired()` and the backend session instead.
+ * Desktop builds sign in through the local agent, which checks the account with
+ * the hosted service. The installer launches the SPA from a random loopback
+ * port; a loopback origin is that installed app. Hosted frontend builds use
+ * `isLoginRequired()` and the backend session instead.
  */
 export function isAgentAuthRequired(): boolean {
   if (import.meta.env.VITE_REQUIRE_AGENT_LOGIN === '1') return true

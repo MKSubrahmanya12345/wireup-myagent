@@ -25,7 +25,7 @@ from .admin import (
     issue_session,
     validate_password,
 )
-from .remote_auth import build_remote_auth
+from .remote_auth import build_remote_auth, issue_remote_session, remote_login
 from .admin_ui import ADMIN_PAGE
 from .config import Settings, normalize_email
 from .login_ui import LOGIN_PAGE
@@ -41,10 +41,13 @@ class AgentApp:
     def __init__(self) -> None:
         self.settings = Settings.from_env()
         
-        # Use remote auth if configured, otherwise local accounts
-        if self.settings.remote_auth_url:
+        # Use remote auth if configured, otherwise local accounts.
+        self.remote_auth_url = self.settings.remote_auth_url
+        if self.remote_auth_url:
             self.accounts = None
-            self.require_user, self.require_admin = build_remote_auth(self.settings.remote_auth_url)
+            self.require_user, self.require_admin = build_remote_auth(
+                self.settings, self.remote_auth_url
+            )
         else:
             self.accounts = Accounts(self.settings.accounts_path)
             admin_password = self.settings.admin_password
@@ -250,8 +253,9 @@ async def health() -> dict[str, Any]:
         "tools": len(agent_app.registry.tools),
         "sessions": len(_runtime().sessions) if agent_app.runtime else 0,
         "workspace": str(agent_app.ctx.workspace),
-        "auth": "email_password",
-        "accounts": len(agent_app.accounts.list()),
+        "auth": "remote" if agent_app.remote_auth_url else "email_password",
+        "remote_auth_url": agent_app.remote_auth_url or None,
+        "accounts": len(agent_app.accounts.list()) if agent_app.accounts else None,
     }
 
 
@@ -264,12 +268,16 @@ async def info() -> dict[str, Any]:
         "mcp": await agent_app.mcp.status(),
         "provider": provider_status(agent_app.settings),
         "tool_count": len(agent_app.registry.tools),
-        "auth": "email_password",
+        "auth": "remote" if agent_app.remote_auth_url else "email_password",
+        "remote_auth_url": agent_app.remote_auth_url or None,
     }
 
 
 @app.get("/admin", response_class=HTMLResponse, response_model=None)
 async def admin_page(request: Request) -> HTMLResponse | RedirectResponse:
+    if agent_app.remote_auth_url:
+        # Accounts are managed on the hosted service; keep one source of truth.
+        return RedirectResponse(url=f"{agent_app.remote_auth_url}/admin", status_code=303)
     try:
         await agent_app.require_user(request)
     except HTTPException:
@@ -281,6 +289,26 @@ async def admin_page(request: Request) -> HTMLResponse | RedirectResponse:
 async def login(body: dict[str, Any], request: Request, response: Response) -> dict[str, Any]:
     email = normalize_email(str(body.get("email") or ""))
     password = str(body.get("password") or "")
+    if agent_app.remote_auth_url:
+        result = await remote_login(email, password, agent_app.remote_auth_url)
+        if result.identity is None:
+            raise HTTPException(status_code=result.status or 401, detail=result.error)
+        session = issue_remote_session(
+            agent_app.settings.admin_secret,
+            result.identity,
+            result.upstream_token,
+            result.upstream_cookie or SESSION_COOKIE,
+            agent_app.settings.session_hours,
+        )
+        _set_session_cookie(response, request, session)
+        return {
+            "ok": True,
+            "user": result.user,
+            "expires_in": agent_app.settings.session_hours * 3600,
+            "redirect_to": _safe_redirect(body.get("next"), request),
+        }
+    if agent_app.accounts is None:
+        raise HTTPException(status_code=503, detail="Account storage is unavailable.")
     account = agent_app.accounts.authenticate(email, password)
     if account is None:
         raise HTTPException(status_code=401, detail="invalid email or password")
@@ -318,11 +346,15 @@ async def me(identity: Identity = Depends(agent_app.require_user)) -> dict[str, 
 
 @app.get("/api/admin/users")
 async def list_users(_: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
+    if agent_app.accounts is None:
+        raise HTTPException(status_code=404, detail="Accounts are managed by the hosted service.")
     return {"users": agent_app.accounts.list()}
 
 
 @app.post("/api/admin/users")
 async def add_user(body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
+    if agent_app.accounts is None:
+        raise HTTPException(status_code=404, detail="Accounts are managed by the hosted service.")
     try:
         user = agent_app.accounts.add(
             str(body.get("email") or ""),
@@ -338,6 +370,8 @@ async def add_user(body: dict[str, Any], _: Identity = Depends(agent_app.require
 async def update_user(
     account_id: str, body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)
 ) -> dict[str, Any]:
+    if agent_app.accounts is None:
+        raise HTTPException(status_code=404, detail="Accounts are managed by the hosted service.")
     active: bool | None = None
     if "active" in body:
         active = str(body["active"]).strip().lower() in {"1", "true", "yes", "on"}
@@ -351,6 +385,8 @@ async def update_user(
 async def reset_password(
     account_id: str, body: dict[str, Any], _: Identity = Depends(agent_app.require_admin)
 ) -> dict[str, Any]:
+    if agent_app.accounts is None:
+        raise HTTPException(status_code=404, detail="Accounts are managed by the hosted service.")
     try:
         validate_password(str(body.get("password") or ""))
     except ValueError as exc:
@@ -363,6 +399,8 @@ async def reset_password(
 
 @app.delete("/api/admin/users/{account_id}")
 async def remove_user(account_id: str, _: Identity = Depends(agent_app.require_admin)) -> dict[str, Any]:
+    if agent_app.accounts is None:
+        raise HTTPException(status_code=404, detail="Accounts are managed by the hosted service.")
     if not agent_app.accounts.remove(account_id):
         raise HTTPException(status_code=404, detail="account not found or cannot be removed")
     return {"ok": True}

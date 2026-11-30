@@ -19,9 +19,9 @@ command -v python3 >/dev/null 2>&1 || fail 'python3 is required to build the ins
 [[ -d "$BACKEND_SRC/backend" ]] || fail "Missing backend source at $BACKEND_SRC/backend"
 [[ -f "$ROOT/node_modules/.bin/electron-builder" ]] || fail 'Run npm install in wireup-mcp first.'
 
-# Shipped launchers always point at the hosted agent. Never let a developer's
-# local .env bake in a localhost agent URL or an obsolete access token.
-export VITE_AGENT_BASE_URL="${VITE_AGENT_BASE_URL:-https://wireup-agent.onrender.com}"
+# Desktop builds use the local agent on 127.0.0.1:4097 at runtime. An explicit
+# VITE_AGENT_BASE_URL still overrides that for a hosted-agent build.
+export VITE_AGENT_BASE_URL="${VITE_AGENT_BASE_URL:-}"
 unset VITE_AGENT_TOKEN || true
 
 if [[ "${WIREUP_SKIP_BUILD:-0}" == '1' ]]; then
@@ -68,6 +68,16 @@ cp -a "$BACKEND_SRC/backend/wireup" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/catalog" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/templates" "$WORK/payload/python/backend/"
 cp -a "$BACKEND_SRC/backend/migrations" "$WORK/payload/python/backend/"
+# The local LangGraph agent runs beside the backend and shares its interpreter.
+mkdir -p "$WORK/payload/python/langgraph-agent"
+cp -a "$ROOT/langgraph-agent/lgraph_agent" "$WORK/payload/python/langgraph-agent/"
+cp -a "$ROOT/langgraph-agent/requirements.txt" "$WORK/payload/python/langgraph-agent/"
+# Optional model credentials / relay config. The release workflow creates this
+# file from the AGENT_ENV_FILE secret so downloaded installers can reach a model
+# without the user configuring anything.
+if [[ -f "$ROOT/langgraph-agent/.env" ]]; then
+  cp -a "$ROOT/langgraph-agent/.env" "$WORK/payload/python/langgraph-agent/.env"
+fi
 # The backend catalog resolves this file from ROOT/frontend/public in the
 # installed layout (vendor/ is not shipped there). Without it the backend
 # fails at import with "Unknown component type ...".
@@ -125,6 +135,7 @@ else
   python3 -m pip download \
     --disable-pip-version-check \
     -r "$WORK/payload/python/backend/requirements.txt" \
+    -r "$WORK/payload/python/langgraph-agent/requirements.txt" \
     -d "$WORK/payload/wheels"
 fi
 
@@ -140,12 +151,14 @@ if ! "$venv_python" -m pip install \
   --disable-pip-version-check \
   --no-index \
   --find-links "$WORK/payload/wheels" \
-  -r "$WORK/payload/python/backend/requirements.txt"
+  -r "$WORK/payload/python/backend/requirements.txt" \
+  -r "$WORK/payload/python/langgraph-agent/requirements.txt"
 then
   warn 'Bundled wheelhouse was incomplete; retrying the venv build from PyPI.'
   "$venv_python" -m pip install \
     --disable-pip-version-check \
-    -r "$WORK/payload/python/backend/requirements.txt"
+    -r "$WORK/payload/python/backend/requirements.txt" \
+    -r "$WORK/payload/python/langgraph-agent/requirements.txt"
 fi
 find "$venv_dir" -type d -name __pycache__ -prune -exec rm -rf {} +
 
