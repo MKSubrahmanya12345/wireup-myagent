@@ -78,6 +78,7 @@ class Session:
     id: str
     title: str = "New session"
     agent: str = "build"
+    project_id: str | None = None
     messages: list[dict[str, Any]] = field(default_factory=list)
     task: asyncio.Task | None = None
     created: float = field(default_factory=time.time)
@@ -165,9 +166,10 @@ class AgentRuntime:
     def unregister_sink(self, session_id: str) -> None:
         self._sinks.pop(session_id, None)
 
-    def create_session(self, session_id: str | None = None, agent: str = "build") -> Session:
+    def create_session(self, session_id: str | None = None, agent: str = "build",
+                      project_id: str | None = None) -> Session:
         session_id = session_id or uuid.uuid4().hex
-        session = Session(id=session_id, agent=agent)
+        session = Session(id=session_id, agent=agent, project_id=project_id)
         self.sessions[session_id] = session
         return session
 
@@ -192,8 +194,11 @@ class AgentRuntime:
                 "If wireup_status reports a currentProject, that is the project open in the "
                 "canvas. Edit it with wireup_set_board / wireup_add_component; never call "
                 "wireup_create_project while a project is open.",
-            ],
+            ] + ([
+                f"Active WireUp project_id: {session.project_id}. Use it directly; do not search for projects.",
+            ] if getattr(session, 'project_id', None) else []),
             mcp_connected=self.registry.mcp.connected,
+            project_id=getattr(session, 'project_id', None),
         )
 
     async def run(
@@ -202,10 +207,13 @@ class AgentRuntime:
         text: str,
         on_event: EventSink | None = None,
         agent: str | None = None,
+        project_id: str | None = None,
     ) -> str:
         session = self.sessions.get(session_id) or self.create_session(session_id)
         if agent:
             session.agent = agent
+        if project_id:
+            session.project_id = project_id
         if on_event:
             self.register_sink(session_id, on_event)
         existing = session.task
@@ -344,6 +352,7 @@ class AgentRuntime:
             skills=advertised(self.skills),
             instructions=[f"Task: {description}. Report findings concisely."],
             mcp_connected=self.registry.mcp.connected,
+            project_id=getattr(session, 'project_id', None),
         )
         config = {"configurable": {"thread_id": child_id}}
         report = ""

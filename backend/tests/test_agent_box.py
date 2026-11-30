@@ -988,11 +988,8 @@ def test_status_reports_how_bedrock_is_served(client, monkeypatch):
 def test_opencode_prompt_text_attaches_project_context(client):
     """Project prompts carry only the project context, not a routing script."""
     text = agent_box._opencode_prompt_text(agent_box.Prompt(text='Build a stock tracker', project_id='p1'))
-    assert 'Active WireUp project_id: p1' in text
-    assert 'wireup_select_project' in text
-    assert 'software-only' not in text
-    assert 'do NOT call' not in text
-    # No project id → the clean user text, no routing header.
+    assert text == 'Build a stock tracker'
+    # No project id → the clean user text.
     assert agent_box._opencode_prompt_text(agent_box.Prompt(text='hi')) == 'hi'
 
 

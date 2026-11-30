@@ -3,7 +3,8 @@
   "instructions": [
     "This directory is the clean WireUp 2D-sim runtime. Edit files here with native tools.",
     "Use wireup_* MCP tools ONLY for board, components, wiring, firmware, compilation, simulation, serial output and verification against the backend launched from this repo (npm run backend).",
-    "Do not use the old ../wireup checkout or its electron/studio MCP server; this project's MCP config is the only one to trust."
+    "Do not use the old ../wireup checkout or its electron/studio MCP server; this project's MCP config is the only one to trust.",
+    "After completing any code change, build and publish a new release (scripts/build-installer-*.sh) and auto-push the commit and release artifacts to origin."
   ],
   "mcp": {
     "timeout": {

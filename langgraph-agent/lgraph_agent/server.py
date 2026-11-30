@@ -481,10 +481,15 @@ async def interrupt(session_id: str, identity: Identity = Depends(agent_app.requ
 
 
 async def _stream(
-    session_id: str, message: str, agent: str | None, identity: Identity
+    session_id: str, message: str, agent: str | None, identity: Identity,
+    project_id: str | None = None,
 ) -> StreamingResponse:
     await _check_session(session_id, identity)
     runtime = _runtime()
+    if project_id:
+        session = runtime.sessions.get(session_id)
+        if session is not None:
+            session.project_id = project_id
     queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
 
     cancelled = False
@@ -497,7 +502,7 @@ async def _stream(
 
     async def produce() -> None:
         try:
-            await runtime.run(session_id, message, sink, agent)
+            await runtime.run(session_id, message, sink, agent, project_id=project_id)
         except asyncio.CancelledError:
             if not cancelled:
                 await queue.put({"type": "cancelled", "session_id": session_id})
@@ -524,14 +529,15 @@ async def _stream(
 @app.post("/api/chat")
 async def chat(body: dict[str, Any], identity: Identity = Depends(agent_app.require_user)) -> StreamingResponse:
     session_id = str(body.get("session_id") or uuid.uuid4().hex)
-    return await _stream(session_id, str(body.get("message", "")), body.get("agent"), identity)
+    project_id = body.get("project_id")
+    return await _stream(session_id, str(body.get("message", "")), body.get("agent"), identity, project_id)
 
 
 @app.post("/api/session/{session_id}/message")
 async def session_message(
     session_id: str, body: dict[str, Any], identity: Identity = Depends(agent_app.require_user)
 ) -> StreamingResponse:
-    return await _stream(session_id, str(body.get("message", "")), body.get("agent"), identity)
+    return await _stream(session_id, str(body.get("message", "")), body.get("agent"), identity, body.get("project_id"))
 
 
 @app.get("/event")

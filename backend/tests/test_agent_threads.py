@@ -330,7 +330,7 @@ def test_thread_prompt_injects_project_context_server_side_strips_user_echo_and_
             body = json.loads(request.content)
             posted.append(body)
             sent_text = body['text']
-            assert '[Active WireUp project_id: 013da890881f ("Traffic Light")' in sent_text
+            assert sent_text == 'Build a 3-LED traffic light'
             return httpx.Response(204)
         if request.url.path == '/api/event':
             return httpx.Response(
@@ -347,7 +347,7 @@ def test_thread_prompt_injects_project_context_server_side_strips_user_echo_and_
                                 'id': 'prt_u',
                                 'messageID': 'msg_user',
                                 'type': 'text',
-                                'text': '[Active WireUp project_id: 013da890881f ("Traffic Light").]\n\nBuild a 3-LED traffic light',
+                                'text': 'Build a 3-LED traffic light',
                             },
                         },
                     },

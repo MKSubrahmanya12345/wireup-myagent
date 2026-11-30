@@ -132,10 +132,15 @@ async def list_threads(owner: str, limit: int = 40) -> list[dict[str, Any]] | No
         return None
 
 
-async def create_thread(owner: str, title: str | None = None) -> dict[str, Any] | None:
+async def create_thread(owner: str, title: str | None = None,
+                       project_id: str | None = None, project_name: str | None = None) -> dict[str, Any] | None:
     try:
         async with AsyncSessionLocal() as db:
             thread = AgentThread(id=new_id(), owner=owner, title=(title or None))
+            if project_id:
+                thread.project_id = project_id
+            if project_name:
+                thread.project_name = project_name
             db.add(thread)
             await db.commit()
             await db.refresh(thread)

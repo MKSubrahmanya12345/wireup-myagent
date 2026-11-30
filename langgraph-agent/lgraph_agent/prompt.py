@@ -56,7 +56,7 @@ def tool_catalog(tools: list[Any], mcp_names: set[str]) -> str:
 def system_prompt(
     *, workspace: str, session_id: str, agent_id: str, tools: list[Any],
     mcp_names: set[str], skills: list[dict[str, str]], instructions: list[str],
-    mcp_connected: bool,
+    mcp_connected: bool, project_id: str | None = None,
 ) -> str:
     agent = DEFAULT_AGENTS.get(agent_id, DEFAULT_AGENTS["build"])
     readonly = bool(agent.get("readonly"))
@@ -74,6 +74,7 @@ def system_prompt(
         f"- Agent: {agent_id} ({agent.get('mode', 'primary')})",
         f"- Workspace: {workspace}",
         f"- WireUp MCP: {mcp_state}",
+        (f"- Active WireUp project_id: {project_id}" if project_id else "- Active WireUp project: (none)"),
         "- No approval prompts in headless mode: permissions default to allow.",
         "",
         tool_catalog(tools, mcp_names),

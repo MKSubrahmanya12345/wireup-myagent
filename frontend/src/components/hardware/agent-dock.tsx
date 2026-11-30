@@ -783,7 +783,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, session_id: sessionId, agent: conversation.mode }),
+        body: JSON.stringify({ message, session_id: sessionId, agent: conversation.mode, project_id: projectId }),
         signal: run.signal,
       })
       if (response.status === 401 || response.status === 403) {

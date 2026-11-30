@@ -681,21 +681,13 @@ def _clean_user_prompt(text: str) -> str:
 def _opencode_prompt_text(payload: Prompt) -> str:
     """Build the OpenCode prompt, attaching active project context server-side only."""
 
-    clean_text = _clean_user_prompt(payload.text)
-    project_id = (payload.project_id or '').strip()
-    if not project_id:
-        return clean_text
-    project_name = (payload.project_name or '').strip()
-    label = f' ("{project_name}")' if project_name else ''
-    return (
-        f'[Active WireUp project_id: {project_id}{label}. '
-        'Write all code with your OpenCode tools into that project directory under the WireUp projects root. Use wireup_* MCP tools only for board, components, wiring, compile, simulation, serial and verification; call wireup_status then wireup_select_project if needed. To change board, call wireup_set_board — never create a new project or try to remove the board. Loop: think, code, test, fix, repeat until it passes. WireUp exposes MCP tools, NOT resources; empty resources/list is normal.]\n\n'
-        f'{clean_text}'
-    )
+    return _clean_user_prompt(payload.text)
 
 
 class NewSession(BaseModel):
     title: str | None = Field(default=None, max_length=200)
+    project_id: str | None = Field(default=None, max_length=64)
+    project_name: str | None = Field(default=None, max_length=200)
 
 
 @router.get('/status', dependencies=[Depends(require_agent_access)])
@@ -1446,7 +1438,13 @@ async def threads(request: Request, limit: int = 40):
 
 @router.post('/threads', dependencies=[Depends(require_agent_access)])
 async def new_thread(request: Request, payload: NewSession | None = None):
-    saved = await agent_threads.create_thread(owner_key(request), payload.title if payload else None)
+    user_id = owner_key(request).removeprefix('user:') if owner_key(request).startswith('user:') else None
+    project_id = (getattr(payload, 'project_id', None) or '').strip() or None if payload else None
+    project_name = (getattr(payload, 'project_name', None) or '').strip() or None if payload else None
+    if project_id:
+        await _assert_project_owner(project_id, user_id)
+    saved = await agent_threads.create_thread(owner_key(request), payload.title if payload else None,
+                                             project_id=project_id, project_name=project_name)
     if saved is None:
         raise HTTPException(503, 'The database is unreachable, so a conversation cannot be saved. '
                                  'The agent chat needs it: history is the point.')
@@ -1564,8 +1562,15 @@ async def thread_prompt(thread_id: str, payload: Prompt, request: Request):
     owner = owner_key(request)
     record = await agent_threads.require_thread(thread_id, owner)
     user_id = owner.removeprefix('user:') if owner.startswith('user:') else None
+    # The thread is the source of truth for the active project; a per-message
+    # value only fills in a missing one and must agree with it.
+    if not payload.project_id and getattr(record, 'project_id', None):
+        payload.project_id = record['project_id']
+        payload.project_name = payload.project_name or record.get('project_name')
     if payload.project_id:
         await _assert_project_owner(payload.project_id, user_id)
+    if getattr(record, 'project_id', None) and payload.project_id and payload.project_id != record['project_id']:
+        raise HTTPException(400, 'This conversation is bound to a different project.')
     # Paid models bill the deployment owner's AWS account, so the per-account
     # lifetime cap is checked before the turn starts, not after it is billed.
     await _enforce_budget(owner)
@@ -2074,6 +2079,9 @@ async def _bedrock_thread_prompt(thread_id: str, payload: Prompt, record: dict[s
     # caller must not be able to reach Bedrock without going through it.
     await _enforce_budget(owner)
     user_id = owner.removeprefix('user:') if owner.startswith('user:') else None
+    if not payload.project_id and record.get('project_id'):
+        payload.project_id = record['project_id']
+        payload.project_name = payload.project_name or record.get('project_name')
     project_name = payload.project_name or await _resolve_project_name(payload.project_id, user_id)
     await agent_threads.append_message(
         thread_id, role='user', text=clean_user_text,
