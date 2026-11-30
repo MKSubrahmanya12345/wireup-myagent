@@ -59,6 +59,22 @@ class MCPReset(BaseModel):
     session_id: str | None = Field(default=None, max_length=200)
 
 
+class HostedSessionBind(BaseModel):
+    session_id: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=1, max_length=255)
+    label: str | None = Field(default=None, max_length=255)
+
+
+@router.post('/bind-session', dependencies=[Depends(require_local_or_token)])
+async def bind_hosted_session(payload: HostedSessionBind):
+    """Bind the local agent's signed-in conversation to a backend user."""
+    from backend.wireup.agent.agent_threads import bind_hosted_session as bind
+    owner = await bind(payload.session_id, payload.email, payload.label)
+    if owner is None:
+        raise HTTPException(503, 'Could not bind this agent session to a WireUp account.')
+    return {'session_id': payload.session_id, 'owner': owner}
+
+
 @router.get('/tools', dependencies=[Depends(require_local_or_token)])
 async def tools():
     return {

@@ -16,6 +16,7 @@ the box — it just reports ``persisted: false`` instead of pretending to save.
 from __future__ import annotations
 
 import json
+import secrets
 import time
 import uuid
 from datetime import datetime, timezone
@@ -24,7 +25,8 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from backend.wireup.core.db_models import AgentMessage, AgentThread
+from backend.wireup.core.auth import get_password_hash
+from backend.wireup.core.db_models import AgentMessage, AgentThread, User
 from backend.wireup.core.database import AsyncSessionLocal
 from backend.wireup.core.logging_config import get_logger
 
@@ -140,6 +142,55 @@ async def create_thread(owner: str, title: str | None = None) -> dict[str, Any] 
             return serialise_thread(thread, 0)
     except Exception as error:
         logger.warning('could not create a saved conversation: %s', error)
+        return None
+
+
+async def bind_hosted_session(session_id: str, email: str, label: str | None = None) -> str | None:
+    """Bind a LangGraph agent conversation to a real backend user.
+
+    The local agent signs users in through the hosted service, but workspace
+    tools need a backend `user:<uuid>` owner. Resolve (or provision) that user
+    by email here, then save the conversation under it so MCP tool calls can
+    recover the tenant from `sessionID` metadata.
+    """
+    normalized = (email or '').strip().lower()
+    if not session_id or not normalized:
+        return None
+    try:
+        async with AsyncSessionLocal() as db:
+            user = (await db.execute(
+                select(User).where(User.email == normalized)
+            )).scalars().first()
+            if user is None:
+                user = User(
+                    email=normalized,
+                    password_hash=get_password_hash(secrets.token_urlsafe(32)),
+                    full_name=(label or normalized)[:255],
+                    role='user',
+                    is_active=True,
+                )
+                db.add(user)
+                await db.flush()
+            if user.is_active is not True:
+                return None
+            owner = f'user:{user.id}'
+            thread = (await db.execute(
+                select(AgentThread).where(AgentThread.box_session_id == session_id)
+            )).scalars().first()
+            if thread is None:
+                db.add(AgentThread(
+                    id=new_id(),
+                    owner=owner,
+                    title=(label or 'Agent session')[:200],
+                    box_session_id=session_id,
+                ))
+            elif thread.owner != owner:
+                logger.warning('refusing to rebind agent session %s to another owner', session_id)
+                return None
+            await db.commit()
+            return owner
+    except Exception as error:
+        logger.warning('could not bind agent session %s: %s', session_id, error)
         return None
 
 
