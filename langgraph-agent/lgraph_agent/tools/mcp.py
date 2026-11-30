@@ -11,7 +11,8 @@ import os
 from contextlib import AsyncExitStack
 from typing import Any
 
-from langchain_core.tools import StructuredTool
+import httpx
+from langchain_core.tools import StructuredTool, ToolException
 
 from ..config import Settings
 from .context import ToolContext, as_text
@@ -46,6 +47,7 @@ class MCPManager:
         self._stack: AsyncExitStack | None = None
         self._session: Any = None
         self._lock = asyncio.Lock()
+        self._bound_sessions: set[str] = set()
         self._watcher: asyncio.Task | None = None
 
     async def connect(self) -> bool:
@@ -101,6 +103,64 @@ class MCPManager:
                 await self.ctx.event("mcp_error", error=self.last_error)
                 return False
 
+    async def bind_session(self, session_id: str, email: str, label: str = "") -> bool:
+        """Persist the signed-in user behind an agent conversation.
+
+        The backend resolves MCP tenants from saved conversations, not from the
+        shared service token. Binding once here makes every later tool call
+        tenant-bound without asking the model to pass an identity.
+        """
+        if not session_id or not email:
+            return False
+        if session_id in self._bound_sessions:
+            return True
+        base = self.settings.mcp_url.rstrip('/')
+        if base.endswith('/http'):
+            base = base[:-len('/http')]
+        bind_url = f"{base}/bind-session"
+        headers = {"content-type": "application/json"}
+        if self.settings.mcp_token:
+            headers["authorization"] = f"Bearer {self.settings.mcp_token}"
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                response = await client.post(
+                    bind_url,
+                    headers=headers,
+                    json={"session_id": session_id, "email": email, "label": label},
+                )
+                response.raise_for_status()
+        except Exception as exc:
+            self.last_error = f"session bind failed: {type(exc).__name__}: {exc}"
+            await self.ctx.event("mcp_error", error=self.last_error)
+            return False
+        self._bound_sessions.add(session_id)
+        return True
+
+    async def _call_tool(self, name: str, arguments: dict[str, Any]) -> str:
+        """Call MCP with the active conversation in `_meta`.
+
+        The backend maps `_meta.sessionID` to the saved conversation's owner.
+        Without it, production rejects workspace tools as unbound.
+        """
+        session = self._session
+        if session is None:
+            raise RuntimeError("WireUp MCP is not connected")
+        session_id = self.ctx.session_id
+        meta = {"sessionID": session_id} if session_id else None
+        result = await session.call_tool(name, arguments, meta=meta)
+        texts = [
+            str(item.text)
+            for item in (getattr(result, "content", None) or [])
+            if getattr(item, "type", "") == "text"
+        ]
+        text = "\n".join(texts)
+        if not text:
+            payload = result.model_dump() if hasattr(result, "model_dump") else result
+            text = _tool_text(payload)
+        if result.isError:
+            raise ToolException(text or "WireUp MCP tool failed")
+        return text
+
     def _wrap(self, original: StructuredTool) -> StructuredTool:
         name = original.name if original.name.startswith("wireup_") else f"wireup_{original.name}"
         short = original.name.removeprefix("wireup_")
@@ -110,10 +170,8 @@ class MCPManager:
             ctx.permissions.require(f"wireup_{short}", "*")
             if short not in READ_ONLY:
                 async with ctx.circuit_lock:
-                    result = await original.ainvoke(kwargs)
-            else:
-                result = await original.ainvoke(kwargs)
-            return _tool_text(result)
+                    return await self._call_tool(original.name, kwargs)
+            return await self._call_tool(original.name, kwargs)
 
         return StructuredTool.from_function(
             coroutine=invoke,

@@ -6,6 +6,7 @@ import asyncio
 import fnmatch
 import json
 import os
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Awaitable
@@ -13,6 +14,7 @@ from typing import Any, Callable, Awaitable
 from ..config import Settings
 
 EventSink = Callable[[dict[str, Any]], Awaitable[None]]
+_AGENT_SESSION_ID: ContextVar[str] = ContextVar("wireup_agent_session_id", default="")
 
 
 @dataclass
@@ -70,6 +72,18 @@ class ToolContext:
     @property
     def workspace(self) -> Path:
         return self.settings.workspace
+
+    @property
+    def session_id(self) -> str:
+        """Conversation ID for the currently running turn, if any."""
+        return _AGENT_SESSION_ID.get()
+
+    def bind_session(self, session_id: str):
+        """Bind this context (and child tasks) to one tenant-owned turn."""
+        return _AGENT_SESSION_ID.set(session_id or "")
+
+    def unbind_session(self, token: Any) -> None:
+        _AGENT_SESSION_ID.reset(token)
 
     def resolve(self, path: str | None = None) -> Path:
         candidate = Path(path or ".").expanduser()

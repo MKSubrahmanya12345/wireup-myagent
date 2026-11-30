@@ -125,7 +125,7 @@ def _runtime() -> AgentRuntime:
     return agent_app.runtime
 
 
-def _check_session(session_id: str, identity: Identity) -> None:
+async def _check_session(session_id: str, identity: Identity) -> None:
     """Bind each session to the person who first used it."""
     owner = agent_app.session_owners.get(session_id)
     if owner is None:
@@ -134,9 +134,13 @@ def _check_session(session_id: str, identity: Identity) -> None:
             # let anyone guess an ID and inherit someone else's conversation.
             raise HTTPException(status_code=404, detail="session not found")
         agent_app.session_owners[session_id] = identity.id
-        return
-    if owner != identity.id and not identity.admin:
+    elif owner != identity.id and not identity.admin:
         raise HTTPException(status_code=404, detail="session not found")
+    # An admin may inspect someone else's chat, but only the owning account may
+    # bind its workspace tools.
+    if owner is None or owner == identity.id:
+        if not await agent_app.mcp.bind_session(session_id, identity.email, identity.label):
+            raise HTTPException(503, detail='could not bind this session to your WireUp account')
 
 
 def _visible_sessions(identity: Identity) -> list[Any]:
@@ -395,6 +399,7 @@ async def create_session(
     body = body or {}
     session = _runtime().create_session(body.get("sessionID"), body.get("agent", "build"))
     agent_app.session_owners[session.id] = identity.id
+    await _check_session(session.id, identity)
     return {"id": session.id, "title": session.title, "agent": session.agent}
 
 
@@ -402,7 +407,7 @@ async def create_session(
 async def get_session(
     session_id: str, identity: Identity = Depends(agent_app.require_user)
 ) -> dict[str, Any]:
-    _check_session(session_id, identity)
+    await _check_session(session_id, identity)
     session = _runtime().sessions.get(session_id)
     if not session:
         return JSONResponse({"detail": "not found"}, status_code=404)
@@ -413,20 +418,20 @@ async def get_session(
 async def answer(
     session_id: str, body: dict[str, Any], identity: Identity = Depends(agent_app.require_user)
 ) -> dict[str, Any]:
-    _check_session(session_id, identity)
+    await _check_session(session_id, identity)
     return {"ok": await _runtime().answer_question(session_id, str(body.get("answer", "")))}
 
 
 @app.post("/api/session/{session_id}/interrupt")
 async def interrupt(session_id: str, identity: Identity = Depends(agent_app.require_user)) -> dict[str, Any]:
-    _check_session(session_id, identity)
+    await _check_session(session_id, identity)
     return {"ok": await _runtime().cancel(session_id)}
 
 
 async def _stream(
     session_id: str, message: str, agent: str | None, identity: Identity
 ) -> StreamingResponse:
-    _check_session(session_id, identity)
+    await _check_session(session_id, identity)
     runtime = _runtime()
     queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
 
@@ -516,7 +521,7 @@ async def chat_completions(
     # OpenAI's `user` field is client-supplied, so scope it to the authenticated
     # person; otherwise one user could read another user's session by guessing it.
     session_id = f"{identity.id}-{hashlib.sha256(requested.encode('utf-8')).hexdigest()[:16]}"
-    _check_session(session_id, identity)
+    await _check_session(session_id, identity)
     prompt = ""
     for item in reversed(payload.get("messages") or []):
         if item.get("role") == "user":

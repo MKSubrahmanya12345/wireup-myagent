@@ -174,11 +174,16 @@ class AgentRuntime:
         if existing and not existing.done():
             existing.cancel()
         session.add("user", text)
+        # MCP tool calls need the active conversation ID to resolve their tenant.
+        # A ContextVar is copied into the turn's task and its children, so
+        # concurrent chats cannot borrow another session's workspace.
+        session_token = self.ctx.bind_session(session.id)
         task = asyncio.create_task(self._run_task(session, text))
         session.task = task
         try:
             return await task
         finally:
+            self.ctx.unbind_session(session_token)
             if on_event:
                 self.unregister_sink(session_id)
 
