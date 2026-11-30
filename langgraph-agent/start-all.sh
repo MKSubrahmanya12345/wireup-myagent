@@ -54,6 +54,7 @@ export AGENT_ALLOWED_ORIGINS="${AGENT_ALLOWED_ORIGINS:-https://wireup-agent.onre
 export AGENT_COOKIE_SAMESITE="${AGENT_COOKIE_SAMESITE:-none}"
 export AGENT_COOKIE_SECURE="${AGENT_COOKIE_SECURE:-true}"
 export WORKSPACE="${WORKSPACE:-/workspace}"
+export ARDUINO_CLI_PATH="${ARDUINO_CLI_PATH:-/usr/local/bin/arduino-cli}"
 export HOST="${HOST:-0.0.0.0}"
 
 echo "[wireup] starting in-container backend on 127.0.0.1:8000"
