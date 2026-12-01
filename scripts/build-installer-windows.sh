@@ -260,7 +260,7 @@ ARCHIVE_WIN="$(to_win_path "$ARCHIVE")"
 [[ -f "$ARCHIVE" ]] || fail 'Compress-Archive did not create the release ZIP.'
 
 log 'Building the in-app update bundle and release manifest'
-APP_VERSION="$(node -p "require('$ROOT/package.json').version")"
+APP_VERSION="$("$BUILD_PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT/package.json")"
 UPDATE_SCRIPT_WIN="$(to_win_path "$ROOT/scripts/build_update.py")"
 STAGE_WIN="$(to_win_path "$PAYLOAD")"
 OUT_WIN="$(to_win_path "$OUT_DIR")"
