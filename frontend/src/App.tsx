@@ -1,58 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AndroidSimPanel } from '@/components/android-sim-panel'
 import { HardwareWorkspace } from '@/components/hardware/hardware-workspace'
 import { LoginPage } from '@/components/login-page'
 import { PromptHome } from '@/components/prompt-home'
+import { ProjectsPage } from '@/components/projects-page'
 import { UpdateButton } from '@/components/update-button'
 import { ProjectFileContent, ProjectFileList, ProjectFilesProvider, useProjectFiles } from '@/components/project-file-viewer'
 import { agentUrl, apiUrl, isAgentAuthRequired, isLoginRequired } from '@/lib/api-base'
-import { hardwareApi, type HardwareProjectSummary } from '@/lib/hardware'
 import { sourceLanguage } from '@/lib/source-highlight'
-
-/** Minimal project picker — the only "home" this 2D sim build needs. */
-function ProjectPicker() {
-  const [projects, setProjects] = useState<HardwareProjectSummary[]>([])
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    const controller = new AbortController()
-    hardwareApi.listProjects({ signal: controller.signal })
-      .then(({ projects }) => setProjects(projects))
-      .catch((reason: Error) => setError(reason.message))
-    return () => controller.abort()
-  }, [])
-
-  return (
-    <main className="mx-auto max-w-3xl p-8 text-[#e7e8ea]">
-      <h1 className="text-2xl font-semibold">WireUp 2D Hardware Sim</h1>
-      <p className="mt-2 text-sm text-[#8f929a]">Open a project or create one to start simulating.</p>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <Link
-          to="/"
-          className="rounded-lg bg-[#4a8fd9] px-4 py-2 text-sm font-medium text-white"
-        >
-          Describe what to build
-        </Link>
-      </div>
-      {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
-      <ul className="mt-6 space-y-2">
-        {projects.map((project) => (
-          <li key={project.id}>
-            <Link
-              to={`/project/${project.id}`}
-              className="block rounded-lg border border-[#28292e] bg-[#151619] px-4 py-3 hover:border-[#4a8fd9]"
-            >
-              <span className="font-medium">{project.name}</span>
-              <span className="ml-3 text-xs text-[#8f929a]">{project.board}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {!projects.length && !error && <p className="mt-6 text-sm text-[#6b6e76]">No projects yet.</p>}
-    </main>
-  )
-}
 
 /** The open firmware file is what Compile and Run save, configure and compile. */
 function ProjectWorkspace({ initialPrompt }: { initialPrompt?: string }) {
@@ -153,7 +109,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<PromptHome />} />
           <Route path="/prompt" element={<PromptHome />} />
-          <Route path="/projects" element={<ProjectPicker />} />
+          <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/project/:projectId" element={<ProjectWorkspaceRoute />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
