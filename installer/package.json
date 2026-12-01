@@ -1,6 +1,6 @@
 {
   "name": "wireup-installer",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "description": "WireUp installer UI",
   "main": "main.cjs"

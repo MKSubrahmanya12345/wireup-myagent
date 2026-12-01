@@ -259,6 +259,18 @@ ARCHIVE_WIN="$(to_win_path "$ARCHIVE")"
   "Compress-Archive -LiteralPath '$BUNDLE_WIN' -DestinationPath '$ARCHIVE_WIN' -Force"
 [[ -f "$ARCHIVE" ]] || fail 'Compress-Archive did not create the release ZIP.'
 
+log 'Building the in-app update bundle and release manifest'
+APP_VERSION="$(node -p "require('$ROOT/package.json').version")"
+UPDATE_SCRIPT_WIN="$(to_win_path "$ROOT/scripts/build_update.py")"
+STAGE_WIN="$(to_win_path "$PAYLOAD")"
+OUT_WIN="$(to_win_path "$OUT_DIR")"
+"$BUILD_PYTHON" "$UPDATE_SCRIPT_WIN" \
+  --platform windows \
+  --version "$APP_VERSION" \
+  --stage "$STAGE_WIN" \
+  --out "$OUT_WIN" \
+  --tag "${WIREUP_RELEASE_TAG:-v$APP_VERSION}"
+
 if [[ "${WIREUP_KEEP_WIN_WORK:-0}" == '1' ]]; then
   log "Work directory kept at $WORK"
 else

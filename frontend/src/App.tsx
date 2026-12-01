@@ -4,6 +4,7 @@ import { AndroidSimPanel } from '@/components/android-sim-panel'
 import { HardwareWorkspace } from '@/components/hardware/hardware-workspace'
 import { LoginPage } from '@/components/login-page'
 import { PromptHome } from '@/components/prompt-home'
+import { UpdateButton } from '@/components/update-button'
 import { ProjectFileContent, ProjectFileList, ProjectFilesProvider, useProjectFiles } from '@/components/project-file-viewer'
 import { agentUrl, apiUrl, isAgentAuthRequired, isLoginRequired } from '@/lib/api-base'
 import { hardwareApi, type HardwareProjectSummary } from '@/lib/hardware'
@@ -146,6 +147,7 @@ function AuthGate({ children }: { children: ReactNode }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <UpdateButton />
       <AuthGate>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

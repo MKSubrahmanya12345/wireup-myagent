@@ -684,13 +684,16 @@ class MCPToolRuntime:
         project_id = self._session_project_id()
         if not project_id:
             return
-        self._session_project_adopted = True
         try:
             await self.select_project(project_id)
         except Exception:
             # A stale/foreign id must not break every tool call; the agent can
-            # still fall back to list_projects/select_project.
+            # still fall back to list_projects/select_project. Leave the flag
+            # clear so the next tool call can retry once the project is
+            # persisted (the canvas may still be writing it).
             self.project_id = None
+            return
+        self._session_project_adopted = True
 
     def _reset_project_state(self):
         self.project_read = False
@@ -798,6 +801,28 @@ class MCPToolRuntime:
             # query. An ownerless local JSON mirror is never adopted by a user.
             project = await self.service._load_from_db(project_id, owner_id)
             if project is None:
+                # The desktop UI creates a project in the local JSON store before
+                # (or without) writing an account row. That is the project the
+                # canvas has open, so an unclaimed local copy is this install's
+                # project: claim it for the signed-in account and persist it,
+                # instead of failing and letting the agent edit a different
+                # project the canvas never shows.
+                local = None
+                try:
+                    local = self.service._load(project_id)
+                except HTTPException:
+                    local = None
+                except Exception:
+                    local = None
+                if local is not None and not local.get('_user_id'):
+                    local['_user_id'] = owner_id
+                    try:
+                        saved = await self.service._save_to_db(local, owner_id)
+                    except Exception:
+                        saved = False
+                    if saved:
+                        project = local
+            if project is None:
                 from backend.wireup.hardware.hardware import fail
                 fail(404, 'Project not found on this account. Call list_projects and select one of your projects.')
             # The local project mirror is disposable. Rehydrate it only from the
@@ -852,22 +877,34 @@ class MCPToolRuntime:
 
     async def create_project(self, name: str = 'Untitled circuit', board: str = 'unselected') -> dict[str, Any]:
         await self.adopt_session_project()
-        if self.project_id and self.project_id == self._session_project_id():
-            # This conversation is bound to the project that is open in the
-            # canvas. Creating a second project would silently detach the agent
-            # from what the user is looking at, so apply the request to the open
+        session_project = self._session_project_id()
+        if session_project:
+            # The conversation is bound to the project the canvas has open.
+            # Creating a second project would silently detach the agent from
+            # what the user is looking at, so apply the request to the open
             # project instead. A genuinely new project can be started from the
             # UI (or from a conversation that is not bound to a project).
+            if self.project_id != session_project:
+                try:
+                    await self.select_project(session_project)
+                except Exception:
+                    from backend.wireup.hardware.hardware import fail
+                    fail(
+                        409,
+                        f'This conversation is bound to canvas project {session_project}, '
+                        'which is not saved yet. Call wireup_status again instead of '
+                        'creating a new project.',
+                    )
             if board and board != 'unselected':
                 result = await self.execute('set_board', {'board': board})
                 note = (
-                    f'A project is already open in the canvas ({self.project_id}); '
+                    f'A project is already open in the canvas ({session_project}); '
                     f'applied board {board} to it instead of creating a new project.'
                 )
             else:
-                result = await self.select_project(self.project_id)
+                result = await self.select_project(session_project)
                 note = (
-                    f'A project is already open in the canvas ({self.project_id}); '
+                    f'A project is already open in the canvas ({session_project}); '
                     'kept using it instead of creating a new project.'
                 )
             return {

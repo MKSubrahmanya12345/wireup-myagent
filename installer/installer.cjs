@@ -276,6 +276,7 @@ async function step(send, name, fn) {
 //   - if it errored or is half-done → purge only that component's files and
 //     reinstall it, instead of wiping the whole install (saves time).
 const STATE_FILE = '.wireup-install-state.json'
+const VERSION_FILE_NAME = 'wireup-version.json'
 
 async function loadState(installDir) {
   try {
@@ -1157,6 +1158,31 @@ async function install(options, send) {
     // DATABASE_URL and the rest without needing env.cmd/env.sh sourced.
     await ensureDir(path.join(installDir, 'python'))
     await fsp.writeFile(path.join(installDir, 'python', '.env'), dotenvContent(env), { mode: 0o600 })
+    // The updater uses this version marker, never the installer "done" state.
+    // Only claim the payload version when the payload code was actually laid
+    // down; a rerun that skipped done components must not advertise stale code
+    // as current (that would silently disable updates).
+    let payloadVersion = '0.0.0'
+    try {
+      payloadVersion = JSON.parse(await fsp.readFile(path.join(__dirname, 'package.json'), 'utf8')).version || payloadVersion
+    } catch { /* keep fallback */ }
+    let versionToWrite = payloadVersion
+    try {
+      const existing = JSON.parse(await fsp.readFile(path.join(installDir, VERSION_FILE_NAME), 'utf8'))
+      if (existing?.version) versionToWrite = existing.version
+    } catch { /* fresh install */ }
+    const appFresh = await appCodeMatches(path.join(installDir, 'app'), layout.app)
+    const backendFresh = await backendCodeMatches(
+      path.join(installDir, 'python', 'backend'),
+      path.join(layout.python || path.join(installDir, 'python'), 'backend'),
+    )
+    if (appFresh && backendFresh) versionToWrite = payloadVersion
+    await fsp.writeFile(path.join(installDir, VERSION_FILE_NAME), `${JSON.stringify({
+      version: versionToWrite,
+      installedAt: new Date().toISOString(),
+      source: appFresh && backendFresh ? 'installer' : 'existing',
+    }, null, 2)}\n`, { mode: 0o644 })
+
     const launcher = path.join(installDir, 'bin', launcherName)
     await fsp.writeFile(launcher, launcherContent(installDir), { mode: 0o755 })
     if (!IS_WINDOWS) await fsp.chmod(launcher, 0o755)

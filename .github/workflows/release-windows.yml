@@ -10,6 +10,8 @@ permissions:
   contents: write
 
 env:
+  # Tag used by both the release and the update manifest URL.
+  WIREUP_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('windows-installer-{0}', github.run_number) }}
   # Installed launchers use the local agent on 127.0.0.1:4097.
   VITE_AGENT_BASE_URL: ''
 
@@ -61,6 +63,12 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('windows-installer-{0}', github.run_number) }}
           name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Windows installer {0}', github.run_number) }}
-          files: release/WireUp-Windows-Installer-x64.zip
+          files: |
+            release/WireUp-Windows-Installer-x64.zip
+            release/wireup-update-windows.zip
+            release/update-manifest-windows.json
           generate_release_notes: true
           overwrite_files: true
+          # Manual installer-only runs must not become the "latest" release the
+          # in-app updater reads its manifest from.
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/') }}

@@ -133,3 +133,9 @@ Both workflows build from this repo only (the backend is in-repo under
 LangGraph agent locally on `127.0.0.1:4097` beside the local backend and use the
 hosted `https://wireup-agent.onrender.com` **only** to verify email/password
 accounts and admin approval — no tools, projects, or model calls happen there.
+
+Each release also publishes a small `wireup-update-<platform>` bundle and an
+`update-manifest-<platform>.json`. The installed app's **Update** button checks
+that manifest, verifies the download, applies frontend/backend/agent code, and
+relaunches automatically — users never need to download a new installer. See
+`UPDATES.md` for the full release workflow.

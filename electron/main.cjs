@@ -63,6 +63,13 @@ if (INSTALLER_MODE) {
 const INSTALLER_DIR = process.env.WIREUP_INSTALLER_DIR
   ? path.resolve(process.env.WIREUP_INSTALLER_DIR)
   : path.join(ROOT, 'installer')
+const updater = require('./updater.cjs')
+// If a previous update staged a new app.asar, swap it in before loading any
+// window. This is what lets the app update its own Electron shell without a
+// second installer download.
+const pendingShellUpdate = INSTALLER_MODE ? { applied: false } : updater.applyPendingShellUpdate()
+if (pendingShellUpdate.applied) console.log('[wireup-updater] applied staged app shell update')
+else if (pendingShellUpdate.error) console.warn(`[wireup-updater] ${pendingShellUpdate.error}`)
 let installerUi = null
 function installerUiModule() {
   if (!installerUi) installerUi = require(path.join(INSTALLER_DIR, 'installer-ipc.cjs'))
@@ -970,6 +977,22 @@ async function createWindow() {
   return mainWindow
 }
 
+// Stop only processes this window started. Updating source files while the
+// backend/agent still hold them open is the main failure mode on Windows.
+function stopLocalProcesses() {
+  for (const child of [backendProcess, agentProcess]) {
+    if (child && !child.killed && child.exitCode === null) {
+      try { child.kill() } catch { /* already gone */ }
+    }
+  }
+  return new Promise((resolve) => setTimeout(resolve, 700))
+}
+
+function restartLocalProcesses() {
+  startBackend()
+  startAgent()
+}
+
 ipcMain.handle('desktop:health', async (event) => {
   if (!isTrustedSender(event)) return { backend: { up: false, port: BACKEND_PORT } }
   let health = await probeBackend(1500)
@@ -998,6 +1021,38 @@ ipcMain.handle('desktop:open-external', async (event, url) => {
   if (!/^https?:\/\//i.test(value)) return { ok: false, error: 'Only http(s) URLs are allowed.' }
   await shell.openExternal(value)
   return { ok: true }
+})
+
+ipcMain.handle('desktop:update:check', async (event) => {
+  if (!isTrustedSender(event) || INSTALLER_MODE) {
+    return { ok: false, error: 'Updates are only available from the installed app.' }
+  }
+  return updater.checkForUpdate()
+})
+
+ipcMain.handle('desktop:update:apply', async (event) => {
+  if (!isTrustedSender(event) || INSTALLER_MODE) {
+    return { ok: false, error: 'Updates are only available from the installed app.' }
+  }
+  let stopped = false
+  try {
+    const layout = resolveBackendLayout(() => {})
+    const result = await updater.applyUpdate({
+      python: layout?.python,
+      stopServices: async () => {
+        await stopLocalProcesses()
+        stopped = true
+      },
+      restartServices: restartLocalProcesses,
+    })
+    if (result.ok) updater.scheduleRelaunch()
+    else if (stopped) restartLocalProcesses()
+    return result
+  } catch (error) {
+    if (stopped) restartLocalProcesses()
+    console.error(`[wireup-updater] update failed: ${error?.message || error}`)
+    return { ok: false, error: error?.message || String(error) }
+  }
 })
 
 // One normal app instance owns the local backend. Without this, a second

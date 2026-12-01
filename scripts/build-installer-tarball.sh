@@ -208,6 +208,15 @@ tar -czf "$ARCHIVE" -C "$WORK" README.txt install.sh installer-app payload
 log 'Wrapping the archive in a single executable installer'
 bash "$ROOT/scripts/build-self-extracting-installer.sh" "$ARCHIVE" "$OUT/WireUp-Installer"
 
+log 'Building the in-app update bundle and release manifest'
+APP_VERSION="$(node -p "require('$ROOT/package.json').version")"
+python3 "$ROOT/scripts/build_update.py" \
+  --platform linux \
+  --version "$APP_VERSION" \
+  --stage "$WORK/payload" \
+  --out "$OUT" \
+  --tag "${WIREUP_RELEASE_TAG:-v$APP_VERSION}"
+
 if [[ "${WIREUP_KEEP_STAGE:-0}" == '1' || "${WIREUP_STAGE_ONLY:-0}" == '1' ]]; then
   log "Stage kept at $WORK"
 else
