@@ -975,11 +975,21 @@ class ArduinoCompiler:
                         shutil.copy2(item, destination)
                 (sketch / 'sketch.ino').write_text(build_source, encoding='utf-8')
                 output = Path(directory) / 'output'
+                compile_env = os.environ.copy()
+                data_dir = compile_env.get('ARDUINO_DIRECTORIES_DATA')
+                if data_dir and board.get('fqbn'):
+                    parts = board['fqbn'].split(':')
+                    if len(parts) >= 2:
+                        package, platform_family = parts[0], parts[1]
+                        if not (Path(data_dir) / 'packages' / package / 'hardware' / platform_family).is_dir():
+                            compile_env.pop('ARDUINO_DIRECTORIES_DATA', None)
+                            compile_env.pop('ARDUINO_DIRECTORIES_DOWNLOADS', None)
                 try:
                     process = await asyncio.create_subprocess_exec(
                         str(self.executable), 'compile', '--fqbn', board['fqbn'],
                         '--output-dir', str(output), '--build-path', str(Path(directory) / 'build'), str(sketch),
                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                        env=compile_env,
                         **({'start_new_session': True} if os.name != 'nt' else {}),
                     )
                 except OSError:
