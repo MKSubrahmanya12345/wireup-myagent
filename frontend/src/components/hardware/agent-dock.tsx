@@ -46,6 +46,7 @@ type Health = { state: HealthState; model?: string; mcp?: boolean; tools?: numbe
 type AgentDockProps = {
   projectId: string | null
   active: boolean
+  initialPrompt?: string
 }
 
 type RenderRow =
@@ -497,7 +498,7 @@ function QuestionCard({ pending, onAnswer, onSkip }: { pending: PendingQuestion;
 /* ── Main component ────────────────────────────────────────────────────── */
 
 /** Chat panel for the local LangGraph agent, bound to the current project. */
-export function AgentDock({ projectId, active }: AgentDockProps) {
+export function AgentDock({ projectId, active, initialPrompt }: AgentDockProps) {
   const projectKey = projectId ?? 'global'
   const [conversationState, setConversationState] = useState(() => ({ key: projectKey, ...loadConversation(projectKey) }))
   const conversation = conversationState.key === projectKey ? conversationState : { key: projectKey, ...loadConversation(projectKey) }
@@ -532,6 +533,7 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
   const turnTools = useRef(0)
   const turnTokens = useRef(0)
   const lastPrompt = useRef('')
+  const initialPromptSent = useRef('')
 
   /* Session switch (project change or "new chat") → swap transcripts during
      render so the old transcript is never persisted under the new session. */
@@ -861,6 +863,14 @@ export function AgentDock({ projectId, active }: AgentDockProps) {
       setRunStartedAt(null)
     }
   }
+
+  useEffect(() => {
+    const prompt = initialPrompt?.trim()
+    if (!active || !prompt || busy || !projectId) return
+    if (initialPromptSent.current === prompt) return
+    initialPromptSent.current = prompt
+    void send(prompt)
+  }, [active, busy, initialPrompt, projectId])
 
   function onComposerKey(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

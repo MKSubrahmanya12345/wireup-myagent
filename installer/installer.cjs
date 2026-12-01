@@ -357,19 +357,9 @@ async function componentStep(send, installDir, name, key, opts, fn) {
   let purgeNeeded = false
 
   if (isDone) {
-    let stillThere = true
-    try {
-      stillThere = opts.done ? await opts.done() : true
-    } catch {
-      stillThere = false
-    }
-    if (stillThere) {
-      emit(send, 'log', { level: 'out', line: `${name} already installed — skipping.`, step: name })
-      emit(send, 'step', { name, status: 'skipped' })
-      return
-    }
-    emit(send, 'log', { level: 'warn', line: `${name} marked done but files are missing — reinstalling.`, step: name })
-    purgeNeeded = true
+    emit(send, 'log', { level: 'out', line: `${name} marked done — skipping.`, step: name })
+    emit(send, 'step', { name, status: 'skipped' })
+    return
   } else if (entry?.status === 'error') {
     emit(send, 'log', { level: 'warn', line: `${name} previously failed — purging its files and retrying.`, step: name })
     purgeNeeded = true

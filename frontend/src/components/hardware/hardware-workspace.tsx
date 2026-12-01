@@ -228,19 +228,17 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
   // The session stays alive after the Terminal tab is closed.
   useEffect(() => {
     if (!loading || !projectId) return
-    // Always apply the session id when it resolves, even if a later refresh
-    // re-ran this effect while OpenCode was starting.
-    void startBackgroundTerminal(projectId, initialPrompt).then(setTerminalSessionId).catch(() => {})
-  }, [loading, projectId, initialPrompt])
-  // A landing-page prompt should land in an already-open terminal so the user
-  // can immediately watch (and resize/drag) the agent session.
+    void startBackgroundTerminal(projectId).then(setTerminalSessionId).catch(() => {})
+  }, [loading, projectId])
+  // A landing-page prompt should go to the Agent dock, not the opencode terminal.
   useEffect(() => {
     if (!loading || !projectId) return
     const prompt = initialPrompt?.trim()
     if (!prompt || autoOpenedPromptRef.current === prompt) return
     autoOpenedPromptRef.current = prompt
-    setDock('terminal')
+    setDock('agent')
     setConsoleOpen(true)
+    setLayout(previous => previous.dock >= 300 ? previous : { ...previous, dock: clamp(Math.round(window.innerHeight * .45), 300, 480) })
   }, [loading, projectId, initialPrompt])
   useEffect(() => {
     const closeOnUnload = () => closeAllBackgroundTerminals()
@@ -1600,7 +1598,7 @@ export function HardwareWorkspace({ fileListSlot, fileViewerSlot, filePanelHeade
             {consoleOpen && dock === 'results' && <div className="hw-dock-body"><div className="hw-output-actions"><button disabled={!!busy || (!remoteSimulation && connection !== 'Connected')} onClick={() => void perform('Reading simulation results', async () => { const value = await command('read_simulation_results'); setResults(remoteSimulation && projectRef.current ? remoteRuntimeResults(value, projectRef.current.board) : value as RuntimeResults) })}><RefreshCw size={12} /> Read runtime</button><button onClick={() => void copyDiagnostics()} title="Copy the runtime's own event log for a bug report"><Copy size={12} /> Copy diagnostics</button><span>{remoteSimulation ? `Remote QEMU · ${results?.state ?? 'stopped'}` : `${results?.cycles.toLocaleString() ?? '0'} cycles · ${(results?.simulated_ms ?? 0).toFixed(1)} ms simulated`}</span></div><div className="hw-pin-results">{Object.entries(results?.pins ?? {}).map(([pin, value]) => <span key={pin} data-level={value.level === true ? 'high' : value.level === false ? 'low' : 'floating'}>{pin}<b>{value.level === null ? '—' : value.level ? 'HIGH' : 'LOW'}</b></span>)}</div><p className="hw-runtime-limit">{results?.limitations.join(' ') ?? 'Real Velxio board CPU / UART / GPIO. Runtime-specific peripheral support is reported after simulation starts. No analog-current measurements are claimed.'}</p>{results?.support_warnings?.map(warning => <p className="hw-runtime-limit" key={warning}>{warning}</p>)}</div>}
             {consoleOpen && dock === 'tools' && <div className="hw-dock-body"><div className="hw-manual-tools"><button disabled={!!busy} onClick={() => void perform('Reading project', async () => { const value = await command('read_project'); setToolOutput(JSON.stringify(value, null, 2)) })}>Read project</button><button disabled={!!busy} onClick={() => void perform('Reading firmware', async () => { const value = await command('read_firmware') as Firmware; setToolOutput(JSON.stringify(value, null, 2)) })}>Read firmware</button><button disabled={!!busy || !!results?.running} onClick={() => void perform('Generating firmware', async () => { await saveFirmwareSource(); const current = projectRef.current!; const next = await hardwareApi.command<HardwareProject>(current, 'generate_firmware', { source: compileSource?.source ?? current.firmware.source, expected_revision: current.revision }); acceptProject(next, true); setNotice('Current editor source stored through generate_firmware.') })}>Generate from editor</button><button disabled={!!busy} onClick={() => void perform('Searching components', async () => { const value = await command('search_components', { query, limit: 50 }); setToolOutput(JSON.stringify(value, null, 2)) })}>Search catalog</button></div><form className="hw-calculator" onSubmit={event => { event.preventDefault(); void perform('Calculating', async () => { const value = await command('calculator', { expression }); setToolOutput(JSON.stringify(value, null, 2)) }) }}><input aria-label="Calculator expression" value={expression} onChange={event => setExpression(event.target.value)} placeholder="(5 - 2) / 0.02" /><button disabled={!!busy || !expression}>Calculate</button></form><pre aria-label="Tool result">{toolOutput || 'All manual tools use the same canonical backend service as the agent.'}</pre></div>}
             {projectId && <SimpleTerminal key={projectId} projectId={projectId} sessionId={terminalSessionId} active={consoleOpen && dock === 'terminal'} />}
-            <AgentDock projectId={projectId} active={consoleOpen && dock === 'agent'} />
+            <AgentDock projectId={projectId} active={consoleOpen && dock === 'agent'} initialPrompt={initialPrompt} />
           </section>
         </section>
         <aside className="hw-file-panel" hidden={!embedded && !layout.filesOpen}>
