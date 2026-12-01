@@ -1,6 +1,6 @@
 {
   "name": "wireup-mcp-desktop",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "private": true,
   "description": "Electron wrapper for the wireup-mcp 2D hardware simulator",
   "main": "electron/main.cjs",

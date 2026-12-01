@@ -100,16 +100,28 @@ for board_id, name, target, chip, bootloader_offset in [
     # ESP32-S3/C3 use browser WASM emulation (experimental)
     is_classic_esp32 = chip == 'esp32'
     has_remote_qemu = bool(os.getenv('REMOTE_SIMULATION_URL'))
+    try:
+        from langgraph_agent.backend.wireup.simulation.native_esp32 import qemu_executable as _native_esp32_qemu
+        _native_esp32_qemu()
+        has_native_qemu = True
+    except Exception:
+        try:
+            from backend.wireup.simulation.native_esp32 import qemu_executable as _native_esp32_qemu
+            _native_esp32_qemu()
+            has_native_qemu = True
+        except Exception:
+            has_native_qemu = False
+    has_esp32_qemu = has_remote_qemu or has_native_qemu
 
     BOARDS.append({'id': board_id, 'name': name, 'fqbn': f'esp32:esp32:{target}',
                    'compile': True,
-                   'simulation': 'remote' if (is_classic_esp32 and has_remote_qemu) else ('browser' if chip in ('esp32c3', 'esp32s3') else 'unavailable'),
+                   'simulation': 'remote' if (is_classic_esp32 and has_esp32_qemu) else ('browser' if chip in ('esp32c3', 'esp32s3') else 'unavailable'),
                    'format': 'bin', 'runtime': 'esp-emu-wasm' if chip in ('esp32c3', 'esp32s3') else 'qemu',
                    'tagName': 'wokwi-' + board_id, 'chip': chip, 'bootloader_offset': bootloader_offset,
                    'flash_size_bytes': 4 * 1024 * 1024, 'compile_timeout_seconds': 600,
                    'wifi': False, 'bluetooth': False,
-                   'simulation_scope': 'Official Espressif WASM CPU, UART0 and sampled external GPIO; no connected sensor buses or real networking' if chip in ('esp32c3', 'esp32s3') else ('Remote native QEMU emulation with serial UART; GPIO observation not supported' if has_remote_qemu else None),
-                   'unavailable_reason': None if (is_classic_esp32 and has_remote_qemu) else ('Classic ESP32 requires the compatible patched native Velxio QEMU runtime; the official WASM emulator does not support this chip.' if chip == 'esp32' else None)})
+                   'simulation_scope': 'Official Espressif WASM CPU, UART0 and sampled external GPIO; no connected sensor buses or real networking' if chip in ('esp32c3', 'esp32s3') else ('Native/remote QEMU emulation with serial UART; GPIO observation not supported' if has_esp32_qemu else None),
+                   'unavailable_reason': None if (is_classic_esp32 and has_esp32_qemu) else ('Classic ESP32 requires the compatible patched native Velxio QEMU runtime; the official WASM emulator does not support this chip.' if chip == 'esp32' else None)})
 for model in (3, 4, 5):
     BOARDS.append({'id': f'raspberry-pi-{model}', 'name': f'Raspberry Pi {model}', 'fqbn': None,
                    'compile': False, 'simulation': 'unavailable', 'format': None, 'runtime': 'qemu-linux',
@@ -2032,7 +2044,18 @@ class HardwareService:
         if name in ('run_simulation', 'stop_simulation', 'read_simulation_results'):
             self.authorize_runtime(project, runtime_token)
             board = BOARD_CONFIG.get(project['board'])
-            if args.get('runtime') == 'qemu-native':
+            try:
+                from backend.wireup.simulation.native_esp32 import qemu_executable as _native_qemu_executable
+                _native_qemu_executable()
+                _has_native_esp32_qemu = True
+            except Exception:
+                _has_native_esp32_qemu = False
+            if args.get('runtime') == 'qemu-native' or (
+                not bool(os.getenv('REMOTE_SIMULATION_URL'))
+                and _has_native_esp32_qemu
+                and project['board'] in ('esp32-devkit-v1', 'esp32-devkit-c-v4')
+                and project_id not in getattr(self.runtime, 'sessions', {})
+            ):
                 from backend.wireup.simulation.native_esp32 import RunRequest, StopRequest
                 revision_args = {'runtime_token': runtime_token, 'expected_revision': args.get('expected_revision', project['revision']),
                                  'source_revision': args.get('source_revision', project['firmware']['revision'])}
@@ -2059,8 +2082,14 @@ class HardwareService:
             # so Run/Stop/results silently did nothing. Only boards whose configured
             # simulation is 'remote' may use the QEMU service.
             remote = bool(os.getenv('REMOTE_SIMULATION_URL')) and bool(board) and board['simulation'] == 'remote'
+            native_quemu = (
+                not remote and _has_native_esp32_qemu
+                and project['board'] in ('esp32-devkit-v1', 'esp32-devkit-c-v4')
+                and project_id not in getattr(self.runtime, 'sessions', {})
+                and bool(board) and board['simulation'] == 'remote'
+            )
             native_adapter = project['board'] in ('esp32-devkit-v1', 'esp32-devkit-c-v4') and project_id in getattr(self.runtime, 'sessions', {})
-            if not board or (board['simulation'] not in ('browser', 'remote') and not remote and not native_adapter):
+            if not board or (board['simulation'] not in ('browser', 'remote') and not remote and not native_quemu and not native_adapter):
                 fail(503, board['unavailable_reason'] if board else 'This board has no configured runtime.')
             runtime_args = {}
             if name == 'run_simulation':

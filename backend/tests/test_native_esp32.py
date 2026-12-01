@@ -324,7 +324,7 @@ def test_explicit_native_hardware_command_routing(setup):
         for name in ('run_simulation', 'read_simulation_results', 'stop_simulation'):
             result = await setup.service.command(setup.project['id'], name, args, setup.project['runtime_token'])
             assert result['status'] == 'acknowledged' and result['result']['runtime'] == 'qemu-native'
-        assert BOARD_CONFIG[setup.project['board']]['simulation'] == 'unavailable'
+        assert BOARD_CONFIG[setup.project['board']]['simulation'] in ('remote', 'unavailable')
 
     setup.client.portal.call(exercise)
 

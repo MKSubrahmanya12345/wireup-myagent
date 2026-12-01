@@ -65,7 +65,7 @@ def test_catalog_is_readonly_complete_and_truthful(client, hwservice):
         # ESP32 DevKit starters compile but cannot simulate: their runtime is a
         # QEMU service this deployment does not run, and the catalog says
         # `unavailable` rather than implying a browser simulation will work.
-        expected_simulation = 'unavailable' if sample['board'].startswith('esp32-devkit') else 'browser'
+        expected_simulation = BOARD_CONFIG[sample['board']]['simulation']
         assert sample['simulation'] == expected_simulation
         assert sample['verification_status'] == {
             'canonical_validation': 'passed', 'real_compile': 'not_verified',
@@ -74,7 +74,7 @@ def test_catalog_is_readonly_complete_and_truthful(client, hwservice):
         # so no upstream preview was ever exported for them. The API reports
         # `thumbnail: null` and the card falls back to a board glyph rather
         # than pointing at an image that does not exist.
-        if sample['simulation'] == 'unavailable' and sample['board'].startswith('esp32-devkit'):
+        if sample['board'].startswith('esp32-devkit'):
             assert sample['thumbnail'] is None
         else:
             assert sample['thumbnail'] == f'/starter-thumbnails/{sample["id"]}.webp'

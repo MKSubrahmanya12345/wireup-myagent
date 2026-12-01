@@ -791,7 +791,7 @@ def test_exact_board_catalog_and_legacy_uno_alias(client, service):
     assert len(catalog.components['pi-pico']['pins']) == 40
     assert 'GP23' not in catalog.components['pi-pico']['pins']
     assert 'AGND' not in catalog.components['pi-pico']['pins']
-    assert catalog.components['esp32-devkit-v1']['simulation'] == 'unavailable'
+    assert catalog.components['esp32-devkit-v1']['simulation'] in ('remote', 'unavailable')
     for board in BOARD_CONFIG:
         assert catalog.components[board]['supported_board']
         assert catalog.components[board]['tagName'] == BOARD_CONFIG[board]['tagName']

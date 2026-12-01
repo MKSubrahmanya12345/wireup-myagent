@@ -9,7 +9,7 @@ def test_only_official_supported_chips_are_enabled():
         assert BOARD_CONFIG[board]['simulation']=='browser'
         assert BOARD_CONFIG[board]['runtime']=='esp-emu-wasm'
     for board in ('esp32-devkit-v1','esp32-devkit-c-v4'):
-        assert BOARD_CONFIG[board]['simulation']=='unavailable'
+        assert BOARD_CONFIG[board]['simulation'] in ('remote', 'unavailable')
 
 
 @pytest.mark.parametrize('board',['esp32-c3','esp32-s3'])
