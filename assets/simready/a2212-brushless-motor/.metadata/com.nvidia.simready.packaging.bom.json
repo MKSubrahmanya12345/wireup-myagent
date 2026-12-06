@@ -1,0 +1,19 @@
+{
+  "format_version": "1.0",
+  "items": [
+    {
+      "relative_path": "a2212-brushless-motor/simready_usd/.thumbs/256x256/a2212-brushless-motor.usd.png",
+      "size": 5593,
+      "hash": {
+        "sha256": "cc65297e741092ef2bf48e1af207db76ff25db62c5332eb9e1992dca0d2461cf"
+      }
+    },
+    {
+      "relative_path": "a2212-brushless-motor/simready_usd/a2212-brushless-motor.usd",
+      "size": 89933,
+      "hash": {
+        "sha256": "006cb437fa317b58287d03c9afebcdabba3431f31242342c9c44f739e03046c0"
+      }
+    }
+  ]
+}
