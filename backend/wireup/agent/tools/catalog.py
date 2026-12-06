@@ -139,6 +139,9 @@ class _EditFirmwareArgs(_ToolArgs):
 
 class _CompileArgs(_ToolArgs):
     expected_revision: int | None = Field(default=None, ge=1)
+    # When true the tool returns a task_id + poll_interval_ms immediately and runs
+    # the compile in the background (see backend.wireup.agent.task_manager).
+    async_run: bool = Field(default=False, alias='async')
 
 
 class _SimulationArgs(_ToolArgs):
@@ -147,6 +150,9 @@ class _SimulationArgs(_ToolArgs):
     run_id: str | None = Field(default=None, max_length=80)
     expected_revision: int | None = Field(default=None, ge=1)
     source_revision: int | None = Field(default=None, ge=1)
+    # When true the tool returns a task_id + poll_interval_ms immediately and runs
+    # the simulation in the background (see backend.wireup.agent.task_manager).
+    async_run: bool = Field(default=False, alias='async')
 
 
 class _ReadSerialArgs(_ToolArgs):
@@ -366,6 +372,14 @@ class _CompletePrototypeRunArgs(_ToolArgs):
     logs: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class _GetTaskStatusArgs(_ToolArgs):
+    task_id: str = Field(min_length=1, max_length=64)
+
+
+class _CancelTaskArgs(_ToolArgs):
+    task_id: str = Field(min_length=1, max_length=64)
+
+
 _SCHEMAS: dict[str, type[BaseModel]] = {    'read_project': _EmptyArgs,
     'search_components': _SearchComponentsArgs,
     'search_example_requirements': _SearchExamplesArgs,
@@ -425,6 +439,8 @@ _SCHEMAS: dict[str, type[BaseModel]] = {    'read_project': _EmptyArgs,
     'run_physical_prototype': _RunPrototypeArgs,
     'complete_prototype_run': _CompletePrototypeRunArgs,
     'list_prototype_runs': _PrototypeIdArgs,
+    'get_task_status': _GetTaskStatusArgs,
+    'cancel_task': _CancelTaskArgs,
 }
 _DESCRIPTIONS: dict[str, str] = {
     'read_project': 'Read the selected project board, revision, placed components, wires, and firmware metadata.',
@@ -486,6 +502,8 @@ _DESCRIPTIONS: dict[str, str] = {
     'run_physical_prototype': 'Run a physical prototype scenario. Mock adapter executes locally; external adapters return a bridge contract with expected callback for Velxio/Webots/Gazebo/custom runtimes.',
     'complete_prototype_run': 'Report completion for an externally executed prototype run (bridge callback).',
     'list_prototype_runs': 'List run history for a physical prototype.',
+    'get_task_status': 'Poll the status/progress/result of a background task started by compile_firmware or run_simulation (with async=true). Returns working/completed/failed/cancelled.',
+    'cancel_task': 'Cancel a running background task (compile/simulation/fault sweep) started with async=true. Completed or failed tasks cannot be cancelled.',
 }
 TOOL_NAMES: tuple[str, ...] = tuple(_SCHEMAS.keys())
 

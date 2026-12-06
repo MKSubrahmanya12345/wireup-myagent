@@ -19,6 +19,8 @@ NAMES = (
     'search_components',
     'search_example_requirements',
     'get_example_reference',
+    'get_task_status',
+    'cancel_task',
 )
 
 DESCRIPTION = 'Project, session and catalog search tools available in every workspace.'

@@ -72,6 +72,7 @@ READ_ONLY_TOOLS = frozenset({
     'read_firmware', 'read_compiler_errors', 'read_simulation_results',
     'read_instruments', 'list_software_files', 'read_software_file',
     'read_software_diagnostics', 'analyze_software_contract', 'calculator',
+    'get_task_status',
 })
 
 

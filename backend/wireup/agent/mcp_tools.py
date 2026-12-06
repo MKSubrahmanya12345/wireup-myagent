@@ -55,6 +55,12 @@ from backend.wireup.agent.state_handles import (  # noqa: E402
     extract_handles,
     validate_handles,
 )
+from backend.wireup.agent.task_manager import task_manager as _task_manager  # noqa: E402
+
+# Long-running hardware operations that support the async task lifecycle. A tool
+# call that passes ``async: true`` returns a task_id + poll_interval_ms instead of
+# blocking; the rest of the catalog stays synchronous for backward compatibility.
+ASYNC_TOOLS = frozenset({'compile_firmware', 'run_simulation', 'run_physical_prototype'})
 from backend.wireup.agent.tools import (  # noqa: E402
     DOMAIN_OF,
     INSTRUCTIONS,
@@ -458,6 +464,18 @@ class MCPToolRuntime:
         if name == 'calculator' and not self.project_id:
             from backend.wireup.hardware.hardware import calculator
             return calculator(args['expression'])
+
+        if name == 'get_task_status':
+            # Long-running ops (compile/simulation/fault sweep) started with
+            # async=true are polled here. Scoped by session/owner so one tenant
+            # cannot read another's background task.
+            return _task_manager.status(
+                args['task_id'], session_id=self.session_id, owner_id=self.owner_id,
+            )
+        if name == 'cancel_task':
+            return _task_manager.cancel(
+                args['task_id'], session_id=self.session_id, owner_id=self.owner_id,
+            )
 
         if name == 'search_libraries':
             res = await library_manager.search_libraries(args['query'])
@@ -968,7 +986,33 @@ class MCPToolRuntime:
             or ('source' not in validated and 'old' in validated and 'new' in validated)
         ):
             raise ValueError('Provide either source or both old and new, not both forms.')
+        # Async task lifecycle: long-running hardware ops return a handle instead
+        # of blocking. Existing callers that omit ``async`` keep behaving exactly
+        # as before (the synchronous branch below).
+        if name in ASYNC_TOOLS and validated.get('async'):
+            return await self._start_background_task(name, validated)
         return await self.execute(name, validated)
+
+    async def _start_background_task(self, name: str, validated: dict[str, Any]) -> dict[str, Any]:
+        """Kick off a long-running tool and return a pollable task handle."""
+
+        async def _run() -> Any:
+            return await self.execute(name, validated)
+
+        task = _task_manager.create_task(
+            _run,
+            name=name,
+            project_id=self.project_id or validated.get('project_id'),
+            thread_id=self.caller_handles.thread_id,
+            session_id=self.session_id,
+            owner_id=self.owner_id,
+        )
+        return {
+            'task_id': task.task_id,
+            'status': task.state.value,
+            'poll_interval_ms': task.poll_interval_ms,
+            'tool': name,
+        }
 
 
 class MCPRegistry:
