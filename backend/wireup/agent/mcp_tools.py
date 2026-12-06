@@ -50,6 +50,11 @@ from backend.wireup.software.software_verification import (
 
 # Re-export the catalog / registry so this module remains the single import
 # surface for the stdio server, HTTP transport, agent box and Bedrock provider.
+from backend.wireup.agent.state_handles import (  # noqa: E402
+    CallerScope,
+    extract_handles,
+    validate_handles,
+)
 from backend.wireup.agent.tools import (  # noqa: E402
     DOMAIN_OF,
     INSTRUCTIONS,
@@ -145,6 +150,10 @@ class MCPToolRuntime:
         # the canvas instead of creating a fresh project of its own.
         self.session_id = session_id or ''
         self._session_project_adopted = False
+        # Explicit caller-scoped handles (project_id/thread_id/sim_id). Empty
+        # until a tool call supplies them; used by the stateless transport and
+        # the async task manager to attribute work without shared process memory.
+        self.caller_handles = CallerScope(owner_id=owner_id)
 
     def _session_project_id(self) -> str | None:
         raw = (self.session_id or '').strip()
@@ -919,10 +928,25 @@ class MCPToolRuntime:
                 await self._persist()
         return result
 
-    async def dispatch(self, name: str, args: dict[str, Any] | None = None) -> Any:
+    async def dispatch(self, name: str, args: dict[str, Any] | None = None, *,
+                       project_id: str | None = None, thread_id: str | None = None,
+                       sim_id: str | None = None) -> Any:
         args = {} if args is None else args
         if not isinstance(args, dict):
             raise ValueError('Tool arguments must be a JSON object.')
+
+        # Capture any explicit caller-scoped handles. They are advisory: the
+        # runtime keeps working from its session-scoped view when none are
+        # supplied, but recording them lets stateless, horizontally-scaled
+        # replicas attribute every call (and any spawned task) to the right
+        # project/thread/run without sharing process-local memory.
+        if project_id or thread_id or sim_id:
+            self.caller_handles = CallerScope(
+                project_id=project_id or self.project_id,
+                thread_id=thread_id,
+                sim_id=sim_id,
+                owner_id=self.owner_id,
+            )
 
         if name == 'status':
             return await self.status()

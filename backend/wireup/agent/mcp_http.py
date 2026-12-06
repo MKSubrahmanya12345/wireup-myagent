@@ -48,6 +48,7 @@ from backend.wireup.core.logging_config import get_logger
 from backend.wireup.agent.mcp_routes import registry, require_local_or_token
 from backend.wireup.agent.mcp_server import handle_message_async
 from backend.wireup.agent.mcp_tools import error_payload, success_payload
+from backend.wireup.agent.state_handles import extract_handles
 
 logger = get_logger('wireup.mcp_http')
 
@@ -189,8 +190,18 @@ async def dispatch(name: str, arguments: dict, session_id: str | None = None) ->
     try:
         owner_id = await resolve_session_owner(session_id)
         runtime = registry.get(session_id, owner_id=owner_id)
+        # The transport is stateless: a session_id is only a routing key. Any
+        # substantive state (project, simulation run, draft circuit, testbench)
+        # is resolved from the caller-supplied handles below against the
+        # persistent store, so a different replica can serve the next poll.
+        handles = extract_handles(arguments)
         try:
-            result = await runtime.dispatch(name, arguments)
+            result = await runtime.dispatch(
+                name, arguments,
+                project_id=handles.get('project_id'),
+                thread_id=handles.get('thread_id'),
+                sim_id=handles.get('sim_id'),
+            )
         except Exception as error:  # tool failures are data for the agent
             ok = False
             return error_payload(error)
