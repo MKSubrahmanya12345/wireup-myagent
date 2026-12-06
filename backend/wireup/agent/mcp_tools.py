@@ -56,6 +56,10 @@ from backend.wireup.agent.state_handles import (  # noqa: E402
     validate_handles,
 )
 from backend.wireup.agent.task_manager import task_manager as _task_manager  # noqa: E402
+from backend.wireup.agent.tool_validation import (  # noqa: E402
+    hardware_error_payload,
+    invalid_arguments_payload,
+)
 
 # Long-running hardware operations that support the async task lifecycle. A tool
 # call that passes ``async: true`` returns a task_id + poll_interval_ms instead of
@@ -406,10 +410,18 @@ class MCPToolRuntime:
                 'note': note,
             }
         owner_id = await self._resolve_owner_id()
-        if owner_id:
-            project = await self.service.create_project_multitenant(name, board, owner_id)
-        else:
-            project = self.service.create_project(name, board)
+        try:
+            if owner_id:
+                project = await self.service.create_project_multitenant(name, board, owner_id)
+            else:
+                project = self.service.create_project(name, board)
+        except HTTPException as error:
+            # M5: an invalid board id comes back as an actionable payload that
+            # lists the valid boards instead of an opaque exception.
+            if error.status_code == 400:
+                message = error.detail if isinstance(error.detail, str) else json.dumps(error.detail)
+                return hardware_error_payload('create_project', {'name': name, 'board': board}, message, runtime=self)
+            raise
         selected = await self.select_project(project['id'])
         return {
             **selected,
@@ -872,6 +884,12 @@ class MCPToolRuntime:
         except HTTPException as error:
             if name == 'compile_firmware' and error.status_code == 503 and 'busy' in str(error.detail).lower():
                 self.compile_attempts -= 1
+            # M5: hardware rejections of bad arguments (invalid board id,
+            # nonexistent component pin, invalid property option) become
+            # actionable payloads listing valid options instead of opaque text.
+            if error.status_code == 400:
+                message = error.detail if isinstance(error.detail, str) else json.dumps(error.detail)
+                return hardware_error_payload(name, args, message, runtime=self)
             raise
 
         result = _public(result)
@@ -980,7 +998,15 @@ class MCPToolRuntime:
 
         if name not in _SCHEMAS:
             raise ValueError('Unknown WireUp tool. Use the tools returned by tools/list.')
-        validated = _SCHEMAS[name].model_validate(args).model_dump(exclude_none=True, by_alias=True)
+        # M5: every caller (Bedrock Converse, the Mantle/OpenAI bridge, and the
+        # local OpenCode path over stdio/HTTP MCP) shares this one validation
+        # wrapper. Schema failures come back as a structured, actionable
+        # payload (issues + schema constraints + valid options) instead of an
+        # opaque exception, so the model self-corrects on its next turn.
+        try:
+            validated = _SCHEMAS[name].model_validate(args).model_dump(exclude_none=True, by_alias=True)
+        except ValidationError as error:
+            return invalid_arguments_payload(name, args, error, model=_SCHEMAS[name])
         if name == 'edit_firmware' and not (
             ('source' in validated and 'old' not in validated and 'new' not in validated)
             or ('source' not in validated and 'old' in validated and 'new' in validated)

@@ -363,3 +363,61 @@ def test_bedrock_thread_turn_saves_usage_without_a_box(thread_store, bedrock_env
     assert assistant_row.input_tokens == 1234 and assistant_row.output_tokens == 56
     assert assistant_row.cost_usd > 0
     assert json.loads(json.dumps({'ok': True}))  # keep json import meaningful
+
+
+# --- Milestone 5: self-correcting validation payloads reach the model --------
+
+
+def _tool_stream_named(name, raw_input):
+    return {'stream': iter([
+        {'messageStart': {'role': 'assistant'}},
+        {'contentBlockStart': {'contentBlockIndex': 0,
+                               'start': {'toolUse': {'toolUseId': 't1', 'name': name}}}},
+        {'contentBlockDelta': {'contentBlockIndex': 0, 'delta': {'toolUse': {'input': raw_input}}}},
+        {'contentBlockStop': {'contentBlockIndex': 0}},
+        {'messageStop': {'stopReason': 'tool_use'}},
+        {'metadata': {'usage': {'inputTokens': 500, 'outputTokens': 20}}},
+    ])}
+
+
+def test_stream_turn_feeds_self_correcting_payload_to_model(bedrock_env, monkeypatch):
+    """A tool dispatch that returns the shared actionable validation payload is
+    fed back to the model as an error toolResult, so the next turn can use the
+    listed valid options instead of retrying the same arguments."""
+    calls = []
+
+    async def fake_dispatch(name, args, session_id):
+        if name == 'set_board':
+            return {
+                'ok': False,
+                'status': 'error',
+                'error': {
+                    'kind': 'invalid_hardware_argument',
+                    'tool': 'set_board',
+                    'message': 'Unsupported board. Select a board from the hardware catalog.',
+                },
+                'valid_options': {'boards': ['arduino-uno', 'pi-pico']},
+                'recovery': 'Call set_board again using one of the listed valid options.',
+            }
+        return {'ok': True, 'result': {}}
+
+    monkeypatch.setattr(bedrock_provider, 'tool_dispatch', fake_dispatch)
+    fake = FakeBedrock([
+        _tool_stream_named('set_board', '{"board": "mega-r3"}'),
+        _text_stream('Using arduino-uno instead.', {'inputTokens': 600, 'outputTokens': 30}),
+    ])
+    monkeypatch.setattr(bedrock_provider, '_new_client', lambda region, **_kwargs: fake)
+
+    events = asyncio.run(_collect_events(fake))
+
+    follow_up = fake.calls[1]['messages']
+    tool_result = follow_up[-1]['content'][0]['toolResult']
+    assert tool_result['status'] == 'error'
+    payload_text = tool_result['content'][0]['text']
+    assert 'valid_options' in payload_text
+    assert 'arduino-uno' in payload_text
+    assert 'recovery' in payload_text
+    # The model is not cut off: the turn ends with its corrected text answer.
+    deltas = [e for e in events if e['type'] == 'message.part.delta']
+    assert ''.join(e['properties']['delta'] for e in deltas) == 'Using arduino-uno instead.'
+    assert events[-1]['type'] == 'session.idle'

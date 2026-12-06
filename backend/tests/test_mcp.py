@@ -128,8 +128,10 @@ def test_mutations_require_project_selection_and_board(runtime):
 
     created = run(runtime.dispatch('create_project', {'name': 'Unselected board'}))
     assert created['project']['board'] == 'unselected'
-    with pytest.raises(Exception, match='board'):
-        run(runtime.dispatch('compile_firmware', {}))
+    # M5: hardware argument rejections are actionable payloads, not exceptions.
+    rejected = run(runtime.dispatch('compile_firmware', {}))
+    assert rejected['status'] == 'error'
+    assert 'board' in rejected['error']['message'].lower()
 
 
 def test_wire_validate_preflight_bom_and_firmware_flow(runtime):
@@ -275,3 +277,63 @@ def test_production_mcp_workspace_tools_require_a_conversation_owner(tmp_path, m
         run(runtime.dispatch('create_project', {'name': 'No owner', 'board': 'arduino-uno'}))
     with pytest.raises(ValueError, match='tenant-bound'):
         run(runtime.dispatch('list_projects', {}))
+
+
+# --- Milestone 5: unified validation + self-correcting error payloads --------
+
+
+def test_out_of_range_argument_returns_schema_issues_and_bounds(runtime):
+    payload = run(runtime.dispatch('read_serial', {'wait_ms': 9999}))
+    assert payload['status'] == 'error'
+    assert payload['error']['kind'] == 'invalid_tool_arguments'
+    assert payload['error']['issues'][0]['path'] == 'wait_ms'
+    assert payload['error']['issues'][0]['input'] == 9999
+    assert payload['schema']['wait_ms']['maximum'] == 5000
+    assert 'Do not repeat' in payload['recovery']
+
+
+def test_wrong_argument_type_is_a_payload_never_an_exception(runtime):
+    payload = run(runtime.dispatch('probe_pin', {'pin': ['D13']}))
+    assert payload['error']['kind'] == 'invalid_tool_arguments'
+    assert payload['error']['issues'][0]['path'] == 'pin'
+    assert payload['recovery'].startswith('Call probe_pin again')
+
+
+def test_invalid_board_argument_lists_valid_boards(runtime):
+    payload = run(runtime.dispatch('create_project', {'name': 'Blinker', 'board': 'mega-r3'}))
+    assert payload['error']['kind'] == 'invalid_hardware_argument'
+    assert payload['error']['tool'] == 'create_project'
+    assert 'Unsupported board' in payload['error']['message']
+    assert 'arduino-uno' in payload['valid_options']['boards']
+    assert payload['valid_options']['board_aliases']['esp32'] == 'esp32-devkit-v1'
+    assert 'valid options' in payload['recovery']
+
+
+def test_unknown_component_pin_lists_component_and_board_pins(runtime):
+    run(runtime.dispatch('create_project', {'name': 'Blinker', 'board': 'arduino-uno'}))
+    run(runtime.dispatch('add_component', {'id': 'led1', 'type': 'led'}))
+    payload = run(runtime.dispatch('connect_wire', {
+        'from': {'component': 'board', 'pin': 'Z44'},
+        'to': {'component': 'led1', 'pin': 'A'},
+    }))
+    assert payload['error']['kind'] == 'invalid_hardware_argument'
+    assert 'Unknown component pin' in payload['error']['message']
+    assert payload['valid_options']['component_pins']['led'] == ['A', 'C']
+    assert 'arduino-uno' in payload['valid_options']['component_pins']
+    assert '13' in payload['valid_options']['board_pins']['pins']
+    assert payload['valid_options']['board_pins']['board'] == 'arduino-uno'
+
+
+def test_actionable_payload_flows_through_http_dispatch(tmp_path):
+    """The Bedrock and OpenCode paths both dispatch via mcp_http.dispatch; the
+    self-correcting payload must survive that hop with ok=False."""
+    from backend.wireup.agent.mcp_http import dispatch as http_dispatch
+
+    service = HardwareService(tmp_path)
+    registry = MCPRegistry(service=service)
+    session_id = 'validation-session'
+    registry.get(session_id)
+    payload = run(http_dispatch('create_project', {'name': 'X', 'board': 'mega-r3'}, session_id))
+    assert payload['ok'] is False
+    assert payload['result']['error']['kind'] == 'invalid_hardware_argument'
+    assert 'arduino-uno' in payload['result']['valid_options']['boards']
