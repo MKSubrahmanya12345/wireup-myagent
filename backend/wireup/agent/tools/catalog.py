@@ -372,6 +372,10 @@ class _CompletePrototypeRunArgs(_ToolArgs):
     logs: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class _SummarizeBusArgs(_ToolArgs):
+    signals: list[dict[str, Any]] | None = None
+
+
 class _GetTaskStatusArgs(_ToolArgs):
     task_id: str = Field(min_length=1, max_length=64)
 
@@ -413,6 +417,9 @@ _SCHEMAS: dict[str, type[BaseModel]] = {    'read_project': _EmptyArgs,
     'probe_pin': _ProbePinArgs,
     'read_instruments': _EmptyArgs,
     'verify_behavior': _VerifyBehaviorArgs,
+    'inspect_signal_anomalies': _EmptyArgs,
+    'summarize_bus_traffic': _SummarizeBusArgs,
+    'diff_simulation_runs': _EmptyArgs,
     'run_testbench': _RunTestbenchArgs,
     'list_software_files': _EmptyArgs,
     'read_software_file': _ReadSoftwareFileArgs,
@@ -476,6 +483,9 @@ _DESCRIPTIONS: dict[str, str] = {
     'probe_pin': 'Measure digital edge count, duty cycle, and frequency on a specific pin.',
     'read_instruments': 'List all driven pins and active peripheral states in the running browser emulator.',
     'verify_behavior': 'Verify 1-12 declared pin, serial, or peripheral_value assertions against live runtime measurements.',
+    'inspect_signal_anomalies': 'Concise anomaly summary of the running simulation: per-pin transition counts, driven-but-static (stuck) bus lines, floating channels, and runtime-reported brownouts — instead of raw waveform dumps.',
+    'summarize_bus_traffic': 'Summarize I2C/SPI/UART bus lines (SCL/SDA/SCK/MOSI/MISO/CS/TX/RX) as concise per-line edge counts, clock frequency and stuck-line flags; pass signals to map explicit pins.',
+    'diff_simulation_runs': 'Diff the current simulation snapshot against the previously retained observation baseline: pin-transition deltas, level changes, clock-frequency deltas, added serial lines and peripheral value changes.',
     'run_testbench': 'Execute 1-10 closed-loop stimulus -> settle -> assertion steps plus static & runtime electrical sanity checks.',
     'list_software_files': 'List companion web/backend software files (`index.html`, `styles.css`, `app.js`, `server.py`, `server.js`, `protocol.json`), baud rate, and live hosted slug for the selected project.',
     'read_software_file': 'Read the source of a companion software file in the selected project.',
@@ -513,7 +523,10 @@ _MUTATIONS = frozenset({
     'generate_firmware', 'edit_firmware', 'set_project_libraries',
 })
 _READ_FIRST = _MUTATIONS | frozenset({'compile_firmware'})
-_OBSERVATIONS = frozenset({'read_serial', 'probe_pin', 'read_instruments', 'verify_behavior'})
+_OBSERVATIONS = frozenset({
+    'read_serial', 'probe_pin', 'read_instruments', 'verify_behavior',
+    'inspect_signal_anomalies', 'summarize_bus_traffic', 'diff_simulation_runs',
+})
 
 
 def _inline_schema(model: type[BaseModel]) -> dict[str, Any]:

@@ -14,6 +14,9 @@ NAMES = (
     'probe_pin',
     'read_instruments',
     'verify_behavior',
+    'inspect_signal_anomalies',
+    'summarize_bus_traffic',
+    'diff_simulation_runs',
     'run_testbench',
     'calculator',
 )

@@ -60,8 +60,10 @@ TOOLS = (
     'read_firmware', 'edit_firmware', 'compile_firmware', 'run_simulation',
     'stop_simulation', 'read_simulation_results', 'read_compiler_errors', 'calculator',
     'read_serial', 'probe_pin', 'read_instruments', 'verify_behavior',
+    'inspect_signal_anomalies', 'summarize_bus_traffic', 'diff_simulation_runs',
 )
-OBSERVATIONS = ('read_serial', 'probe_pin', 'read_instruments', 'verify_behavior')
+OBSERVATIONS = ('read_serial', 'probe_pin', 'read_instruments', 'verify_behavior',
+                'inspect_signal_anomalies', 'summarize_bus_traffic', 'diff_simulation_runs')
 # Browser diagnostics are a bounded log feed, not a data channel.
 DIAGNOSTICS_MAX_EVENTS = 40
 DIAGNOSTICS_MAX_REQUESTS = 20
@@ -1180,6 +1182,10 @@ class HardwareService:
         self.lock = threading.RLock()
         self.compile_gate = asyncio.Semaphore(1)
         self.diagnostics_window = {}
+        # Last observation snapshot per project; the diff_simulation_runs tool
+        # compares a fresh snapshot against this baseline. Bounded to one entry
+        # per active project.
+        self._snapshot_history = {}
 
     def _project_root(self, project_id):
         return self.projects_root / identifier(project_id)
@@ -1226,6 +1232,7 @@ class HardwareService:
             'read_compiler_errors', 'run_simulation', 'stop_simulation',
             'read_simulation_results', 'read_serial', 'probe_pin',
             'read_instruments', 'verify_behavior', 'run_testbench',
+            'inspect_signal_anomalies', 'summarize_bus_traffic', 'diff_simulation_runs',
             'list_software_files', 'read_software_file', 'read_software_diagnostics',
             'analyze_software_contract', 'verify_fullstack',
         )
@@ -1907,12 +1914,23 @@ class HardwareService:
             await asyncio.sleep(0.25)
             results = await observed()
         if name == 'read_serial':
-            return observation.read_serial(results, cursor)
-        if name == 'probe_pin':
-            return observation.probe_pin(results, args.get('pin'))
-        if name == 'read_instruments':
-            return observation.read_instruments(results)
-        return observation.verify_behavior(results, args.get('assertions'))
+            payload = observation.read_serial(results, cursor)
+        elif name == 'probe_pin':
+            payload = observation.probe_pin(results, args.get('pin'))
+        elif name == 'read_instruments':
+            payload = observation.read_instruments(results)
+        elif name == 'inspect_signal_anomalies':
+            payload = observation.inspect_signal_anomalies(results)
+        elif name == 'summarize_bus_traffic':
+            payload = observation.summarize_bus_traffic(results, args.get('signals'))
+        elif name == 'diff_simulation_runs':
+            payload = observation.diff_simulation_runs(self._snapshot_history.get(project['id']), results)
+        else:
+            payload = observation.verify_behavior(results, args.get('assertions'))
+        # Keep the freshest snapshot as the diff baseline for the next
+        # diff_simulation_runs call (replaces any older baseline).
+        self._snapshot_history[project['id']] = results
+        return payload
 
     async def command(self, project_id, name, args=None, runtime_token=None, user_id=None):
         args = {} if args is None else args

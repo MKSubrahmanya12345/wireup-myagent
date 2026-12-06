@@ -325,3 +325,282 @@ def verify_behavior(results, assertions):
     if passed != len(verdicts):
         payload['note'] = 'Report every failed measurement honestly; fix the firmware or wiring, run again, and verify again rather than claiming success.'
     return payload
+
+
+# --- Token-efficient summaries (M4) -----------------------------------------
+#
+# These helpers compress the retained edge-sample stream into concise JSON so a
+# model inspects anomalies, bus activity and run-to-run deltas without pulling
+# raw waveform dumps. Everything is derived from what the runtime actually
+# recorded; nothing is interpolated and unknown levels stay unknown.
+
+BUS_LINE_ROLES = {
+    'SCL': ('i2c', 'scl'), 'SDA': ('i2c', 'sda'),
+    'SCK': ('spi', 'sck'), 'MOSI': ('spi', 'mosi'), 'MISO': ('spi', 'miso'),
+    'CS': ('spi', 'cs'), 'SS': ('spi', 'cs'),
+    'TX': ('uart', 'tx'), 'RX': ('uart', 'rx'),
+}
+ANOMALY_PIN_LIMIT = 24
+DIFF_PIN_LIMIT = 24
+DIFF_SERIAL_LINES = 8
+UART_TAIL_CHARS = 160
+
+
+def _edge_counts(results):
+    """Count retained level transitions per channel from the sample ring."""
+    counts = {}
+    samples = results.get('samples')
+    if isinstance(samples, list):
+        for sample in samples:
+            if not isinstance(sample, dict):
+                continue
+            pin = sample.get('pin')
+            time_ms = _number(sample.get('time_ms'))
+            if isinstance(pin, str) and time_ms is not None and isinstance(sample.get('level'), bool):
+                counts[pin] = counts.get(pin, 0) + 1
+    return counts
+
+
+def _bus_role(channel):
+    """Map a channel name like SCL / GP1_SDA / D21/SCL to (protocol, role)."""
+    name = str(channel).upper()
+    for segment in reversed(name.replace('/', '_').split('_')):
+        if segment in BUS_LINE_ROLES:
+            return BUS_LINE_ROLES[segment]
+    return None
+
+
+def _level_name(level):
+    if level is True:
+        return 'high'
+    if level is False:
+        return 'low'
+    return 'unknown'
+
+
+def inspect_signal_anomalies(results, pin_limit=ANOMALY_PIN_LIMIT):
+    """Summarize pin transitions, stuck lines and brownouts instead of raw edges."""
+    if not isinstance(results, dict):
+        return {'status': 'error', 'error': 'No simulation snapshot available.'}
+    pins = _pins(results)
+    counts = _edge_counts(results)
+    toggling, stuck, floating = {}, [], []
+    total = 0
+    for name, state in pins.items():
+        if not isinstance(state, dict):
+            continue
+        driven = state.get('level') is not None or state.get('drive') not in (None, 'z')
+        edges = counts.get(name, 0)
+        total += edges
+        if not driven:
+            floating.append(name)
+        elif edges == 0:
+            entry = {'pin': name, 'level': _level_name(state.get('level')), 'drive': state.get('drive')}
+            role = _bus_role(name)
+            if role:
+                entry['bus'] = role[0]
+            stuck.append(entry)
+        else:
+            toggling[name] = {'edges': edges, 'level': _level_name(state.get('level'))}
+    toggling = dict(sorted(toggling.items(), key=lambda item: -item[1]['edges'])[:pin_limit])
+    stuck = stuck[:pin_limit]
+    brownouts_raw = results.get('brownouts') or results.get('voltage_sags') or []
+    brownouts = [item for item in brownouts_raw if isinstance(item, dict)][:8] if isinstance(brownouts_raw, list) else []
+    payload = {
+        'status': 'ok', 'running': _running(results), 'simulated_ms': _ms(results),
+        'artifact_id': results.get('artifact_id'), 'channels_reported': len(pins),
+        'total_transitions': total, 'toggling_pins': toggling, 'stuck_lines': stuck,
+        'floating_channels': {'count': len(floating), 'examples': floating[:8]},
+        'brownouts': brownouts,
+    }
+    dropped = results.get('dropped_samples')
+    if isinstance(dropped, int) and dropped > 0:
+        payload['dropped_samples'] = dropped
+    notes = []
+    if stuck:
+        names = ', '.join(item['pin'] for item in stuck[:8])
+        notes.append(f'Driven but never transitioned ({names}): the line is held constant; for bus lines this means no bus activity was clocked.')
+    if not _running(results):
+        notes.append('The simulation is not running; this summarizes the last retained snapshot.')
+    if notes:
+        payload['note'] = ' '.join(notes)
+    payload['scope'] = (
+        'Concise anomaly summary from retained emulator edge samples. Voltage brownouts appear only when the runtime '
+        'reports explicit brownout/voltage events; the digital browser simulator does not model analog supply sag.'
+    )
+    return payload
+
+
+def summarize_bus_traffic(results, signals=None):
+    """Group sampled lines into I2C/SPI/UART views with per-line activity counts."""
+    if not isinstance(results, dict):
+        return {'status': 'error', 'error': 'No simulation snapshot available.'}
+    buses = []
+    used_channels = set()
+    if isinstance(signals, list) and signals:
+        for spec in signals[:8]:
+            if not isinstance(spec, dict):
+                continue
+            protocol = str(spec.get('protocol') or 'unknown').strip().lower()
+            requested = spec.get('pins') if isinstance(spec.get('pins'), dict) else {}
+            lines = {}
+            for role, pin in requested.items():
+                channel = _channel(results, pin)
+                if channel is None:
+                    continue
+                used_channels.add(channel)
+                edges = _edges(results, channel)
+                timing = _timing(edges)
+                state = _level(results, channel)
+                lines[str(role)] = {
+                    'pin': channel, 'edges': timing['edges'],
+                    'last_edge_ms': edges[-1][0] if edges else None,
+                    'level': _level_name(state.get('level')),
+                    'stuck': timing['edges'] == 0 and (state.get('level') is not None or state.get('drive') not in (None, 'z')),
+                    **({'frequency_hz': timing['frequency_hz']} if timing['frequency_hz'] is not None else {}),
+                }
+            if not lines:
+                continue
+            name = spec.get('name') if isinstance(spec.get('name'), str) and spec.get('name').strip() else protocol
+            buses.append({'name': name, 'protocol': protocol, 'lines': lines})
+    else:
+        groups = {}
+        for channel in sorted(_pins(results)):
+            role = _bus_role(channel)
+            if role:
+                groups.setdefault(role[0], []).append((channel, role[1]))
+        for protocol, members in groups.items():
+            lines = {}
+            for channel, role in members:
+                used_channels.add(channel)
+                edges = _edges(results, channel)
+                timing = _timing(edges)
+                state = _level(results, channel)
+                lines[role] = {
+                    'pin': channel, 'edges': timing['edges'],
+                    'last_edge_ms': edges[-1][0] if edges else None,
+                    'level': _level_name(state.get('level')),
+                    'stuck': timing['edges'] == 0 and (state.get('level') is not None or state.get('drive') not in (None, 'z')),
+                    **({'frequency_hz': timing['frequency_hz']} if timing['frequency_hz'] is not None else {}),
+                }
+            buses.append({'name': protocol, 'protocol': protocol, 'lines': lines})
+    for bus in buses:
+        clock = bus['lines'].get('scl') or bus['lines'].get('sck')
+        if clock and clock['stuck']:
+            bus['note'] = f"{clock['pin']} is stuck; no {bus['protocol'].upper()} traffic was clocked this window."
+        stuck = [role for role, line in bus['lines'].items() if line['stuck']]
+        if stuck and clock and not clock['stuck']:
+            bus['note'] = 'Clock line toggled but ' + ', '.join(stuck) + ' never moved; check wiring and addressing.'
+    if any(bus['protocol'] == 'uart' for bus in buses):
+        serial = results.get('serial')
+        serial = serial if isinstance(serial, str) else ''
+        for bus in buses:
+            if bus['protocol'] == 'uart':
+                bus['serial'] = {
+                    'buffer_chars': len(serial),
+                    'tail': serial[-UART_TAIL_CHARS:],
+                }
+    payload = {
+        'status': 'ok', 'running': _running(results), 'simulated_ms': _ms(results),
+        'artifact_id': results.get('artifact_id'), 'buses': buses,
+    }
+    dropped = results.get('dropped_samples')
+    if isinstance(dropped, int) and dropped > 0:
+        payload['dropped_samples'] = dropped
+    if not buses:
+        payload['note'] = (
+            'No I2C/SPI/UART lines detected by channel name. Pass signals=[{name, protocol, pins:{role: pin}}] to map '
+            'explicit pins (e.g. I2C on A4/A5) or rename sampled channels to SCL/SDA/SCK/MOSI/MISO/CS/TX/RX.'
+        )
+    payload['scope'] = (
+        'Grouped digital pin activity from retained emulator edge samples; byte-level protocol decode is not available '
+        'from the digital simulator, so edge counts and clock frequency are the source of truth.'
+    )
+    return payload
+
+
+def diff_simulation_runs(baseline, current):
+    """Concise run-to-run deltas: pin transitions, levels, clock speed, serial."""
+    if not isinstance(current, dict):
+        return {'status': 'error', 'error': 'No current simulation snapshot available; run the simulation first.'}
+    if not isinstance(baseline, dict):
+        return {
+            'status': 'error',
+            'error': ('No baseline snapshot retained yet. Run any observation tool (probe_pin, read_serial, '
+                      'inspect_signal_anomalies), re-run the simulation, then diff_simulation_runs again.'),
+        }
+    base_counts = _edge_counts(baseline)
+    curr_counts = _edge_counts(current)
+    pins_delta = {}
+    for channel in sorted(set(base_counts) | set(curr_counts))[:DIFF_PIN_LIMIT]:
+        before, after = base_counts.get(channel, 0), curr_counts.get(channel, 0)
+        if before != after:
+            pins_delta[channel] = {'baseline_edges': before, 'current_edges': after, 'delta': after - before}
+    level_changes = {}
+    for channel in sorted(set(baseline.get('pins') or {}) | set(current.get('pins') or {}))[:DIFF_PIN_LIMIT]:
+        before = _level_name(_level(baseline, channel).get('level'))
+        after = _level_name(_level(current, channel).get('level'))
+        if before != after:
+            level_changes[channel] = {'from': before, 'to': after}
+    frequency_deltas = {}
+    for channel in sorted(set(base_counts) | set(curr_counts))[:DIFF_PIN_LIMIT]:
+        before = _timing(_edges(baseline, channel))['frequency_hz']
+        after = _timing(_edges(current, channel))['frequency_hz']
+        if before is not None and after is not None and before != after:
+            frequency_deltas[channel] = {'baseline_hz': before, 'current_hz': after}
+    base_serial = baseline.get('serial') if isinstance(baseline.get('serial'), str) else ''
+    curr_serial = current.get('serial') if isinstance(current.get('serial'), str) else ''
+    base_lines = {line.strip() for line in base_serial.splitlines()}
+    added = []
+    for line in curr_serial.splitlines():
+        stripped = line.strip()
+        if stripped and stripped not in base_lines and stripped not in added:
+            added.append(stripped)
+        if len(added) >= DIFF_SERIAL_LINES:
+            break
+    serial_delta = {
+        'baseline_chars': len(base_serial), 'current_chars': len(curr_serial),
+        'chars_delta': len(curr_serial) - len(base_serial),
+    }
+    if added:
+        serial_delta['added_lines'] = added
+    peripherals_delta = {}
+    base_peripherals = baseline.get('peripherals') if isinstance(baseline.get('peripherals'), dict) else {}
+    curr_peripherals = current.get('peripherals') if isinstance(current.get('peripherals'), dict) else {}
+    for component, entry in curr_peripherals.items():
+        if not isinstance(entry, dict):
+            continue
+        values = entry.get('values') if isinstance(entry.get('values'), dict) else {}
+        base_values = (base_peripherals.get(component) or {}).get('values') if isinstance(base_peripherals.get(component), dict) else {}
+        base_values = base_values if isinstance(base_values, dict) else {}
+        for key, after in values.items():
+            if key in base_values and base_values[key] != after and len(peripherals_delta) < 8:
+                peripherals_delta[f'{component}.{key}'] = {'baseline': base_values[key], 'current': after}
+    payload = {
+        'status': 'ok',
+        'baseline': {'simulated_ms': _ms(baseline), 'artifact_id': baseline.get('artifact_id')},
+        'current': {'simulated_ms': _ms(current), 'artifact_id': current.get('artifact_id')},
+    }
+    if _ms(baseline) is not None and _ms(current) is not None:
+        payload['simulated_ms_delta'] = round(_ms(current) - _ms(baseline), 3)
+    if pins_delta:
+        payload['pins'] = pins_delta
+    if level_changes:
+        payload['level_changes'] = level_changes
+    if frequency_deltas:
+        payload['frequency_deltas'] = frequency_deltas
+    if serial_delta['chars_delta'] or added:
+        payload['serial'] = serial_delta
+    if peripherals_delta:
+        payload['peripherals'] = peripherals_delta
+    dropped_base = baseline.get('dropped_samples')
+    dropped_curr = current.get('dropped_samples')
+    if (isinstance(dropped_base, int) and dropped_base > 0) or (isinstance(dropped_curr, int) and dropped_curr > 0):
+        payload['note'] = 'One or both snapshots dropped earlier edges from the bounded sample ring; deltas cover only retained edges.'
+    if not any(key in payload for key in ('pins', 'level_changes', 'frequency_deltas', 'serial', 'peripherals')):
+        payload['note'] = 'No differences detected between the two retained snapshots.'
+    payload['scope'] = (
+        'Run-to-run deltas computed from the two most recently retained observation snapshots; '
+        'not a protocol decode and not analog proof.'
+    )
+    return payload
