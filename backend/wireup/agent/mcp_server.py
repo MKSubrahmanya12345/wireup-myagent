@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[3]
 load_dotenv(ROOT / '.env')
 
 from backend.wireup.agent.mcp_tools import INSTRUCTIONS, TOOL_DEFINITIONS  # noqa: E402
+from backend.wireup.agent.tools import scoped_tool_definitions  # noqa: E402
 
 SERVER_NAME = 'wireup'
 SERVER_VERSION = '1.0.0'
@@ -154,7 +155,21 @@ async def handle_message_async(message, call=call_backend):
     if method == 'ping':
         return _result(message_id, {})
     if method == 'tools/list':
-        return _result(message_id, {'tools': TOOL_DEFINITIONS})
+        params = message.get('params') or {}
+        # Default to the full catalog so existing clients and tests are
+        # unaffected. A caller narrows discovery by passing task_mode/scope, or
+        # by explicitly setting full=False.
+        task_mode = params.get('task_mode')
+        scope = params.get('scope')
+        explicit_full = params.get('full')
+        if explicit_full is False:
+            full = False
+        elif task_mode is not None or scope is not None:
+            full = False
+        else:
+            full = True
+        tools = scoped_tool_definitions(task_mode=task_mode, scope=scope, full=full)
+        return _result(message_id, {'tools': tools, 'full': bool(full)})
     if method == 'tools/call':
         params = message.get('params') or {}
         name = params.get('name')

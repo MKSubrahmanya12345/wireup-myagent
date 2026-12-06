@@ -25,6 +25,7 @@ from backend.wireup.agent.mcp_tools import (
     error_payload,
     success_payload,
 )
+from backend.wireup.agent.tools import scoped_tool_definitions
 
 router = APIRouter(prefix='/api/mcp', tags=['mcp'])
 registry = MCPRegistry()
@@ -76,11 +77,27 @@ async def bind_hosted_session(payload: HostedSessionBind):
 
 
 @router.get('/tools', dependencies=[Depends(require_local_or_token)])
-async def tools():
+async def tools(task_mode: str | None = None, scope: str | None = None, full: bool = True):
+    """List the MCP tool catalog.
+
+    Defaults to the full registry (so existing clients are unaffected). Pass
+    ``task_mode`` (e.g. ``wiring``/``firmware``/``simulation``/``software``/
+    ``faults``) or a comma-separated ``scope`` of domain names to narrow the
+    catalog to the tools relevant to the active workspace / task mode.
+    """
+    scope_list = [s.strip() for s in scope.split(',') if s.strip()] if scope else None
+    # A caller that names a scope/task_mode gets the narrowed set unless they
+    # explicitly ask for the full registry.
+    narrow = bool(scope_list or task_mode)
+    full_flag = full if not narrow else False
+    scoped = scoped_tool_definitions(task_mode=task_mode, scope=scope_list, full=full_flag)
     return {
-        'tools': TOOL_DEFINITIONS,
+        'tools': scoped,
         'instructions': INSTRUCTIONS,
-        'count': len(TOOL_DEFINITIONS),
+        'count': len(scoped),
+        'task_mode': task_mode,
+        'scope': scope_list,
+        'full': full_flag,
     }
 
 
